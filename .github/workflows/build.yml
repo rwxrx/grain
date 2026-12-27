@@ -21,7 +21,7 @@ jobs:
           key: linux-${{ hashFiles('linux/*_config', 'linux/build.sh') }}
       - if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          if ! sh linux/build.sh "$RUNNER_TEMP/work" > "$RUNNER_TEMP/log" 2>&1; then tail -150 "$RUNNER_TEMP/log"; exit 1; fi
+          if ! sh linux/build.sh "$RUNNER_TEMP/work" > "$RUNNER_TEMP/log" 2>&1; then grep -nE "error:|Error |\*\*\*" "$RUNNER_TEMP/log" | tail -30; tail -40 "$RUNNER_TEMP/log"; exit 1; fi
           tail -5 "$RUNNER_TEMP/log"; ls -l linux
       - uses: actions/upload-artifact@v4
         with:

@@ -4,7 +4,7 @@
 # Leaves linux/Image, and linux/linux-source.tar.xz with everything it was made from.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); work=${1:?work folder}; mkdir -p "$work"; cd "$work"
-commit=311a166176b976e654d401f7612d5996a2820a7b # Charles Lohr's Buildroot, with fixes for this kind of chip
+commit=851edd247f5e2e8e10f943c52218bc54c657688f # Charles Lohr's Buildroot, with fixes for this kind of chip
 if [ ! -d buildroot/.git ]; then
   git init -q buildroot; git -C buildroot fetch -q --depth 1 https://github.com/cnlohr/buildroot $commit; git -C buildroot checkout -q FETCH_HEAD
 fi
