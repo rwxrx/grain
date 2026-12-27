@@ -1,9 +1,17 @@
+<div align="center">
+
 # Grain
 
-**The smallest Linux rice.** Real Linux, with a wallpaper, gaps, rounded borders and themes, on a
-1.47-inch screen. For no good reason.
+**The smallest Linux rice.**
 
-![The Grain desktop: a system info screen with a small penguin](docs/hero.png)
+Real Linux, with a wallpaper, gaps, rounded borders and themes, on a 1.47-inch screen.<br>
+For no good reason.
+
+<img src="docs/grain.gif" width="640" alt="Grain running: system info with a small penguin, then a spinning donut, digital rain and the game of life, changing themes along the way">
+
+[Install](#install) · [Use](#use) · [How it works](#how-it-works) · [Build](#build)
+
+</div>
 
 It runs on the [Waveshare ESP32-C6-LCD-1.47](https://www.waveshare.com/wiki/ESP32-C6-LCD-1.47), a
 thumb-sized board that cannot run Linux. So Grain imitates a computer that can. That computer has
@@ -11,17 +19,21 @@ thumb-sized board that cannot run Linux. So Grain imitates a computer that can. 
 
 | | |
 |---|---|
-| Start to prompt | about 28 seconds |
+| Start to prompt | about 30 seconds |
 | Speed | about 3 million instructions a second |
 | Donut | about 10 frames a second |
 | `ls` | a few seconds. It gets there. |
 
-![Four themes, with the menu and a spinning donut](docs/desktop.png)
+*The film is Grain's own code running on a computer, which does not have to wait for an SD card. The
+numbers in the table are from the board.*
 
-*Drawn on a computer by the same code that draws the board's screen, with sample numbers in the bar, map and graph.*
+## Themes
+Tokyo Night, Catppuccin, Gruvbox, Nord and Rice Paddy. Hold the button for the next one.
+
+![Four of the themes, with the menu and the donut](docs/desktop.png)
 
 ## Install
-You need the board and an SD card (FAT32). Get the files from the latest release.
+You need the board and an SD card (FAT32). Get the files from the [latest release](../../releases/latest).
 
 - **With [M5Launcher](https://github.com/bmorcelli/Launcher):** copy `grain.bin` to the SD card and
   install it from M5Launcher. It needs about 2.4 MB of free space on the board.
@@ -34,7 +46,7 @@ gets power. [launcher/](launcher/) explains it and has a fix for M5Launcher.
 
 ## Use
 - **Tap BOOT** for the next program: donut, rain, life, clock, system info.
-- **Hold BOOT** for the next theme: Tokyo Night, Catppuccin, Gruvbox, Nord, Rice Paddy.
+- **Hold BOOT** for the next theme.
 - **Type** from a computer over USB, with any serial terminal. `menu` lists the programs. Ctrl-N is a
   tap, and Ctrl-T changes the theme.
 
@@ -56,6 +68,17 @@ Files you make inside Linux are gone when it restarts.
     linux/build.sh /some/work/folder   # Linux itself, about an hour, once
     ./build.sh                         # grain.bin and grain-full.bin
     test/run.sh                        # starts Linux in the same engine on your computer
+
+The film at the top is made by `host/film.cpp`.
+
+## Join in
+Grain is a toy, and more toys are welcome. Good first things to make:
+
+- **A theme.** One line of colors in `Grain/desk.h`.
+- **A program for the round.** The donut and the rain are short functions in `guest/rice.c`.
+- **Another board.** The screen, card and button pins are all in `Grain/Grain.ino`.
+
+If it does not start on your board or with your card, please open an issue and say which ones you have.
 
 ## Credits
 Grain stands on [mini-rv32ima](https://github.com/cnlohr/mini-rv32ima) by Charles Lohr, who showed how

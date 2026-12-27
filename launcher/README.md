@@ -5,7 +5,8 @@ then the app it opens starts it again. With such a card (a 64 GB one here), the 
 card stuck until the board is unplugged.
 
 `sdfix.patch` changes M5Launcher's SD library to leave the card running, and to join a card that is
-already running. To use it, apply it to M5Launcher 3.1.0 and build that as its own README describes:
+already running, also after a restart in the middle of reading or writing. To use it, apply it to
+M5Launcher 3.1.0 and build that as its own README describes:
 
     git clone --branch 3.1.0 https://github.com/bmorcelli/Launcher
     cd Launcher

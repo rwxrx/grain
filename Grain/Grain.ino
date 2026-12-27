@@ -135,7 +135,13 @@ static void button() {
   else if (t - since > 25) { if (!used) nextShow(); down = false; pressed = false; released = t; }
 }
 
-static void stop(const char *why) { say("\33[91m"); say(why); say("\33[0m\n"); paintText(); for (;;) { button(); usbPump(); delay(10); } }
+static void stop(const char *why) {
+  say("\33[91m"); say(why); say("\33[0m\n"); paintText();
+  for (uint32_t last = millis();;) {
+    button(); usbPump(); delay(10);
+    if (millis() - last > 5000) { last = millis(); for (const char *p = why; *p; ++p) { if (*p == '\n') usbPut('\r'); usbPut(*p); } usbPut('\r'); usbPut('\n'); } // for whoever starts listening late
+  }
+}
 
 static bool openCard() {
   SPI.begin(7, 5, 6); gpio_pullup_en(GPIO_NUM_5);
