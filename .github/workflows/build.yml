@@ -23,7 +23,7 @@ jobs:
         run: |
           if ! sh linux/build.sh "$RUNNER_TEMP/work" > "$RUNNER_TEMP/log" 2>&1; then tail -150 "$RUNNER_TEMP/log"; exit 1; fi
           tail -5 "$RUNNER_TEMP/log"; ls -l linux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: |
@@ -50,7 +50,7 @@ jobs:
           "$HOME/bin/arduino-cli" lib install M5GFX@0.3.2
       - run: sh build.sh
       - run: sh test/run.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: grain
           path: grain*.bin
