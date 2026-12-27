@@ -11,7 +11,11 @@ fi
 cd buildroot
 cp "$here/buildroot_config" .config; cp "$here/busybox_config" "$here/kernel_config" "$here/uclibc_config" .; cp uclibc_config uclibc_config_extra
 mkdir -p overlay/root dl/linux; head -c 65536 /dev/zero > overlay/root/room # makes room for Grain's own programs, which take its place
-[ -f dl/linux/linux-6.8-rc1.tar.gz ] || curl -fsSL -o dl/linux/linux-6.8-rc1.tar.gz https://github.com/torvalds/linux/archive/refs/tags/v6.8-rc1.tar.gz
+tarball=dl/linux/linux-6.8-rc1.tar.gz
+[ -f $tarball ] || for from in https://github.com/torvalds/linux/archive/refs/tags/v6.8-rc1.tar.gz https://git.kernel.org/torvalds/t/linux-6.8-rc1.tar.gz; do
+  curl -fsSL --retry 5 --retry-delay 20 --retry-all-errors -o part $from && gzip -t part && mv part $tarball && break
+done
+[ -f $tarball ]
 yes '' | make olddefconfig
 make
 make legal-info
