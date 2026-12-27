@@ -1,0 +1,6 @@
+/build/
+/linux/Image*
+/linux/linux-source.tar.xz
+/Grain/kernel.[ch]
+/*.bin
+__pycache__/

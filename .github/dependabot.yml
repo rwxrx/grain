@@ -1,0 +1,7 @@
+# Dependabot cannot check Arduino libraries, so this covers the build check only.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

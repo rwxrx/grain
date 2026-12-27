@@ -1,0 +1,69 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux: # built from source once, then kept until its settings change
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: |
+            linux/Image
+            linux/linux-source.tar.xz
+          key: linux-${{ hashFiles('linux/*_config', 'linux/build.sh') }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          if ! sh linux/build.sh "$RUNNER_TEMP/work" > "$RUNNER_TEMP/log" 2>&1; then tail -150 "$RUNNER_TEMP/log"; exit 1; fi
+          tail -5 "$RUNNER_TEMP/log"; ls -l linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            linux/Image
+            linux/linux-source.tar.xz
+          retention-days: 7
+  grain:
+    needs: linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: linux
+      - name: Install the build tools
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://downloads.arduino.cc/arduino-cli/arduino-cli_1.6.1_Linux_64bit.tar.gz | tar xz -C "$HOME/bin" arduino-cli
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          "$HOME/bin/arduino-cli" core update-index
+          "$HOME/bin/arduino-cli" core install esp32:esp32@4.0.0
+          "$HOME/bin/arduino-cli" lib install M5GFX@0.3.2
+      - run: sh build.sh
+      - run: sh test/run.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grain
+          path: grain*.bin
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: grain
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Grain $GITHUB_REF_NAME" --notes "grain.bin is for M5Launcher. grain-full.bin replaces everything on the board. linux-source.tar.xz is the source of the Linux inside." grain.bin grain-full.bin linux-source.tar.xz
+        env:
+          GH_TOKEN: ${{ github.token }}

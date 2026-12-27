@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+// Grain: real Linux with a themed desktop on a Waveshare ESP32-C6-LCD-1.47.
+// BOOT button: tap for the next program, hold for the next theme. Type over USB.
+#include <M5GFX.h>
+#include <Preferences.h>
+#include <SD.h>
+#include <SPI.h>
+#include <diskio_impl.h>
+#include <esp_heap_caps.h>
+#include <ff.h>
+#include <hal/usb_serial_jtag_ll.h>
+#include <lgfx/v1/panel/Panel_ST7789.hpp>
+#include <miniz.h>
+#define VM_FAST __attribute__((section(".iram1.vm"), noinline))
+#include "desk.h"
+#include "devicetree.h"
+#include "kernel.h"
+#include "vm.h"
+
+constexpr int PIN_BUTTON = 9, PIN_LED = 8, SD_CS = 4;
+constexpr const char *SWAP = "0:/linux/grain.swp";
+
+class Screen : public lgfx::LGFX_Device {
+  lgfx::Bus_SPI bus; lgfx::Light_PWM light; lgfx::Panel_ST7789 panel;
+public:
+  Screen() {
+    auto b = bus.config(); b.spi_host = SPI2_HOST; b.spi_mode = 3; b.freq_write = 40000000; b.spi_3wire = false;
+    b.pin_sclk = 7; b.pin_mosi = 6; b.pin_miso = 5; b.pin_dc = 15; b.dma_channel = SPI_DMA_CH_AUTO; bus.config(b);
+    auto l = light.config(); l.pin_bl = 22; light.config(l);
+    auto p = panel.config(); p.pin_cs = 14; p.pin_rst = 21; p.panel_width = 172; p.panel_height = 320; p.memory_width = 240; p.memory_height = 320;
+    p.offset_x = 34; p.invert = true; p.rgb_order = true; p.readable = false; p.bus_shared = true; panel.config(p);
+    panel.setBus(&bus); panel.setLight(&light); setPanel(&panel);
+  }
+};
+static Screen screen; static Desk desk; static vm::Machine machine; static Preferences prefs;
+static int theme = 0; static uint16_t strip[320 * 8];
+
+// ---- the card, standing in for memory -------------------------------------------------------
+static uint32_t *swapAt; static uint32_t pagesPerPiece; // where each piece of the swap file is on the card
+static uint32_t cardReads, cardWrites, cardUs, cardErrors; static uint8_t lights;
+static uint32_t sectorOf(int page) { return swapAt[page / pagesPerPiece] + page % pagesPerPiece * 8; }
+static uint8_t *moving; // one page that the card's wires can reach
+namespace vm {
+void store(int page, const uint8_t *from) { const uint32_t t = micros(); memcpy(moving, from, PAGE); if (disk_write(0, moving, sectorOf(page), 8)) ++cardErrors; ++cardWrites; lights |= 2; cardUs += micros() - t; }
+void fetch(int page, uint8_t *to) { const uint32_t t = micros(); if (disk_read(0, moving, sectorOf(page), 8)) ++cardErrors; memcpy(to, moving, PAGE); ++cardReads; lights |= 1; cardUs += micros() - t; }
+const uint8_t *direct(int page) { return page < KERNEL_PAGES ? (const uint8_t *)KERNEL + page * PAGE : nullptr; }
+static tinfl_decompressor unpacker;
+bool original(int page, uint8_t *to) {
+  const int i = page - KERNEL_PAGES; if (i < 0 || i >= REST_PAGES || REST_AT[i] == REST_AT[i + 1]) return false;
+  size_t in = REST_AT[i + 1] - REST_AT[i], out = PAGE; tinfl_init(&unpacker);
+  if (tinfl_decompress(&unpacker, (const uint8_t *)REST + REST_AT[i], &in, to, to, &out, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) != TINFL_STATUS_DONE) ++cardErrors;
+  return true;
+}
+uint32_t micros32() { return micros(); }
+}
+
+// ---- typing and printing ----------------------------------------------------------------------
+static char keys[256]; static uint8_t keyIn, keyOut; static uint32_t lastPrint; static bool prompt;
+static void type(const char *s) { while (*s) keys[keyIn++] = *s++; }
+static uint8_t usb[2048]; static uint16_t usbIn, usbOut; // copies what Linux prints to the computer, if one listens
+static void usbPut(char c) { const uint16_t n = (usbIn + 1) % sizeof usb; if (n != usbOut) usb[usbIn] = c, usbIn = n; }
+static void usbPump() {
+  // The library's way costs an interruption every time a listening computer asks for data; this does not.
+  usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_INTR_TOKEN_REC_IN_EP1 | USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
+  if (usbIn == usbOut || !usb_serial_jtag_ll_txfifo_writable()) return;
+  uint8_t b[64]; int n = 0; while (n < 63 && usbOut != usbIn) b[n++] = usb[usbOut], usbOut = (usbOut + 1) % sizeof usb;
+  usb_serial_jtag_ll_write_txfifo(b, n); usb_serial_jtag_ll_txfifo_flush();
+}
+namespace vm {
+void output(char c) {
+  static const char mark[] = "\33[1;32m>"; static uint8_t at = 0; at = c == mark[at] ? at + 1 : c == mark[0]; if (at == sizeof mark - 1) prompt = true, at = 0;
+  desk.term.put(c); usbPut(c); lastPrint = millis();
+}
+bool inputReady() { return keyIn != keyOut; }
+int input() { return keyIn != keyOut ? (uint8_t)keys[keyOut++] : -1; }
+}
+static void say(const char *s) { for (; *s; ++s) { if (*s == '\n') { desk.term.put('\r'); usbPut('\r'); } desk.term.put(*s); usbPut(*s); } }
+
+// ---- the screen -------------------------------------------------------------------------------
+static void paint(int x, int y, int w, int h) {
+  screen.startWrite();
+  for (int j = 0; j < h; j += 8) { const int n = min(8, h - j); desk.draw(x, y + j, w, n, strip); screen.pushImage(x, y + j, w, n, (lgfx::swap565_t *)strip); }
+  screen.endWrite();
+}
+static uint32_t paintUs;
+static void paintText() {
+  const uint32_t began = micros();
+  Term &t = desk.term; screen.startWrite();
+  for (int r = 0; r < Term::ROWS; ++r) for (int c = 0; c < Term::COLS;) {
+    if (!t.dirty[r][c]) { ++c; continue; }
+    int e = c; while (e < Term::COLS && t.dirty[r][e]) t.dirty[r][e++] = false;
+    desk.drawText(r, c, e, strip); screen.pushImage(Desk::TX + c * 6, Desk::TY + r * 8, (e - c) * 6, 8, (lgfx::swap565_t *)strip); c = e;
+  }
+  screen.endWrite(); paintUs += micros() - began;
+}
+static void setTheme(int n) {
+  theme = n % THEME_COUNT; desk.theme(theme); const uint32_t c = desk.now().from; rgbLedWrite(PIN_LED, (c >> 16) / 24, (c >> 8 & 255) / 24, (c & 255) / 24);
+  paint(0, 0, 320, 172); desk.term.all(); paintText();
+}
+
+static uint64_t doneBefore; static uint32_t busyUs, lastBar, mips10, bootMs;
+static uint64_t instructions() { return (uint64_t)machine.cpu.cycleh << 32 | machine.cpu.cycle; }
+static void paintBar() {
+  const uint32_t ms = millis(), span = ms - lastBar; lastBar = ms; const uint64_t n = instructions();
+  mips10 = busyUs ? (uint32_t)((n - doneBefore) * 10 / busyUs) : 0; const uint32_t did = (uint32_t)((n - doneBefore) / (span ? span : 1)); doneBefore = n; busyUs = 0; // did: thousands a second
+  int used = 0; for (int p = 0; p < (int)vm::PAGES; ++p) used += (machine.state[p] & (vm::Machine::STORED | vm::Machine::DIRTY)) != 0;
+  const uint32_t s = ms / 1000; snprintf(desk.middle, sizeof desk.middle, "%lu:%02lu", s / 60, s % 60);
+  snprintf(desk.right, sizeof desk.right, "%lu.%lu mips  %d.%dM", did / 1000, did / 100 % 10, used / 256, used % 256 * 10 / 256);
+  desk.light = lights; lights = 0; paint(Desk::BAR.x, Desk::BAR.y, Desk::BAR.w, Desk::BAR.h);
+  memmove(desk.speed, desk.speed + 1, sizeof desk.speed - 1); desk.speed[sizeof desk.speed - 1] = min(60u, (unsigned)(did / 100)); paint(Desk::GRAPH.x + 4, Desk::GRAPH.y + 4, 34, 64);
+}
+static void paintMap() {
+  memset(desk.map, 0, sizeof desk.map);
+  for (unsigned i = 0; i < vm::PAGES; ++i) { uint8_t &v = machine.touched[i], &m = desk.map[i * sizeof desk.map / vm::PAGES]; if (v > m) m = v; if (v > 40) v -= 9; }
+  paint(Desk::MAP.x + 5, Desk::MAP.y + 5, 32, 64);
+}
+
+// ---- the button -------------------------------------------------------------------------------
+static volatile bool pressed; static void IRAM_ATTR onPress() { pressed = true; }
+static const char *waiting; static uint32_t waitingSince;
+// Starts the next program in the round. Whatever is running is asked to leave first.
+static void nextShow() {
+  static const char *const show[] = {"donut\n", "rain\n", "life\n", "clock\n", "fetch\n"}; static int next = 0;
+  if (!bootMs || waiting) return;
+  if (!prompt) type("q");
+  waiting = show[next]; waitingSince = millis(); next = (next + 1) % 5;
+}
+static void nextTheme() { setTheme(theme + 1); prefs.putInt("theme", theme); }
+static void button() {
+  static bool down = false, used = false; static uint32_t since = 0, released = 0; const uint32_t t = millis();
+  if (waiting && prompt) { type(waiting); prompt = false; waiting = nullptr; }
+  if (waiting && t - waitingSince > 15000) waiting = nullptr; // it would not leave
+  if (!down) { if (pressed && t - released > 60) down = true, used = false, since = t; pressed = false; return; }
+  if (digitalRead(PIN_BUTTON) == LOW) { if (!used && t - since > 600) { used = true; nextTheme(); } }
+  else if (t - since > 25) { if (!used) nextShow(); down = false; pressed = false; released = t; }
+}
+
+static void stop(const char *why) { say("\33[91m"); say(why); say("\33[0m\n"); paintText(); for (;;) { button(); usbPump(); delay(10); } }
+
+static bool openCard() {
+  SPI.begin(7, 5, 6); gpio_pullup_en(GPIO_NUM_5);
+  if (!SD.begin(SD_CS, SPI, 25000000, "/sd", 3)) return false;
+  f_mkdir("0:/linux"); static FIL f; FILINFO info; const bool there = f_stat(SWAP, &info) == FR_OK && info.fsize == vm::RAM;
+  if (f_open(&f, SWAP, FA_OPEN_ALWAYS | FA_WRITE | FA_READ)) return false;
+  if (!there && (f_lseek(&f, vm::RAM) || f_tell(&f) != vm::RAM || f_sync(&f))) { f_close(&f); return false; }
+  FATFS *fs = f.obj.fs; if (fs->csize < 8 || fs->csize % 8) { f_close(&f); return false; }
+  pagesPerPiece = fs->csize / 8; const int pieces = (vm::PAGES + pagesPerPiece - 1) / pagesPerPiece; swapAt = (uint32_t *)malloc(pieces * 4);
+  for (int i = 0; i < pieces; ++i) { if (f_lseek(&f, (FSIZE_t)i * fs->csize * 512 + 1) || f.clust < 2) { f_close(&f); return false; } swapAt[i] = fs->database + (uint32_t)fs->csize * (f.clust - 2); }
+  f_close(&f); return true;
+}
+
+static void startLinux() {
+  static uint8_t *memory; static int frames;
+  if (!memory) for (frames = 110; frames > 40 && !(memory = (uint8_t *)heap_caps_aligned_alloc(4, frames * vm::PAGE, MALLOC_CAP_8BIT)); --frames) {}
+  if (memory && heap_caps_get_free_size(MALLOC_CAP_8BIT) < 20000) { free(memory); frames -= 6; memory = (uint8_t *)heap_caps_aligned_alloc(4, frames * vm::PAGE, MALLOC_CAP_8BIT); }
+  if (!memory) stop("not enough memory");
+  const uint32_t tree = (vm::RAM - sizeof DEVICE_TREE - 256) & ~7u; machine.begin(memory, frames, tree);
+  for (unsigned i = 0; i < sizeof DEVICE_TREE; ++i) machine.poke(tree + i, DEVICE_TREE[i]);
+  for (int i = 0; i < 4; ++i) machine.poke(tree + DEVICE_TREE_MEMORY + i, tree >> (24 - 8 * i));
+  char s[64]; snprintf(s, sizeof s, "\33[92mok\33[0m %d of %d pages in memory\n", frames, (int)vm::PAGES); say(s); prompt = false; keyIn = keyOut = 0;
+}
+
+void setup() {
+  pinMode(SD_CS, OUTPUT); digitalWrite(SD_CS, HIGH); pinMode(PIN_BUTTON, INPUT_PULLUP); attachInterrupt(PIN_BUTTON, onPress, FALLING);
+  Serial.begin(115200); moving = (uint8_t *)heap_caps_malloc(vm::PAGE, MALLOC_CAP_DMA);
+  prefs.begin("grain", false); screen.init(); screen.setRotation(3); screen.setBrightness(0);
+  strcpy(desk.left, "grain"); desk.term.begin(); setTheme(prefs.getInt("theme", 0)); screen.setBrightness(200);
+  say("\33[95mgrain\33[0m, the smallest rice\n\n"); paintText();
+  if (!openCard()) stop("The SD card did not start.\n\nUnplug the board, wait ten seconds, and\nplug it in again. A card is needed: it\nstands in for memory.");
+  say("\33[92mok\33[0m card\n"); startLinux(); say("\33[92mok\33[0m starting Linux\n\n"); paintText();
+}
+
+void loop() {
+  static uint32_t lastText = 0, lastMap = 0, lastBlink = 0;
+  const uint32_t a = micros(); vm::Machine::Result r = vm::Machine::RUNNING;
+  for (int i = 0; i < 6 && r == vm::Machine::RUNNING; ++i) { r = machine.run(4096); usbPump(); }
+  busyUs += micros() - a;
+  if (r == vm::Machine::RESTART) { desk.term.begin(); startLinux(); }
+  if (r == vm::Machine::POWER_OFF) stop("\nLinux has shut down.\nPress the board's reset, or unplug it.");
+  if (!bootMs && prompt) bootMs = millis();
+  while (Serial.available() && (uint8_t)(keyIn + 1) != keyOut) {
+    const int c = Serial.read();
+    if (c == 0x01) { char s[220]; snprintf(s, sizeof s, "\r\n{\"app\":\"grain\",\"boot_ms\":%lu,\"ms\":%lu,\"minstr\":%lu,\"mips10\":%lu,\"reads\":%lu,\"writes\":%lu,\"card_ms\":%lu,\"paint_ms\":%lu,\"errors\":%lu,\"faults\":%lu,\"heap\":%lu}\r\n", bootMs, millis(), (uint32_t)(instructions() / 1000000), mips10, cardReads, cardWrites, cardUs / 1000, paintUs / 1000, cardErrors, machine.faults, (uint32_t)ESP.getFreeHeap()); for (char *p = s; *p; ++p) usbPut(*p); }
+    else if (c == 0x0E) nextShow();   // Ctrl-N, like a tap
+    else if (c == 0x14) nextTheme(); // Ctrl-T, like holding the button
+    else { keys[keyIn++] = c == '\r' ? '\n' : c; if (c == '\r' || c == '\n') prompt = false; }
+  }
+  if (*desk.term.reply) { type(desk.term.reply); *desk.term.reply = 0; }
+  button();
+  const uint32_t t = millis();
+  if (t - lastText > 40) { lastText = t; if (t - lastBlink > 530) { lastBlink = t; desk.blink = !desk.blink; desk.term.dirty[desk.term.y][min(desk.term.x, Term::COLS - 1)] = true; } paintText(); }
+  if (t - lastMap > 250) { lastMap = t; paintMap(); }
+  if (t - lastBar > 1000) paintBar();
+  if (r == vm::Machine::ASLEEP) delay(1);
+}
