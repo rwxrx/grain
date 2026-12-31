@@ -1,0 +1,6 @@
+Package {
+    name: "edit"
+    version: "0.1.0"
+    caps: []
+    ffi: Ffi { symbols: ["edit_key", "edit_draw"] }
+}

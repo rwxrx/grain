@@ -10,7 +10,12 @@ static long sys(long n, long a, long b, long c, long d, long e) {
   asm volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a2), "r"(a3), "r"(a4), "r"(a7) : "memory");
   return a0;
 }
-enum { DUP3 = 24, IOCTL = 29, MOUNT = 40, CHDIR = 49, OPENAT = 56, CLOSE = 57, READ = 63, WRITE = 64, EXIT = 93, REBOOT = 142, SETSID = 157, UNAME = 160, SETHOST = 161, SYSINFO = 179, EXECVE = 221, WAIT4 = 260, CLOCK64 = 403, SLEEP64 = 407, POLL64 = 414 };
+static long sys6(long n, long a, long b, long c, long d, long e, long f) {
+  register long a0 asm("a0") = a, a1 asm("a1") = b, a2 asm("a2") = c, a3 asm("a3") = d, a4 asm("a4") = e, a5 asm("a5") = f, a7 asm("a7") = n;
+  asm volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a2), "r"(a3), "r"(a4), "r"(a5), "r"(a7) : "memory");
+  return a0;
+}
+enum { GETCWD = 17, DUP3 = 24, IOCTL = 29, MOUNT = 40, CHDIR = 49, OPENAT = 56, CLOSE = 57, GETDENTS = 61, READ = 63, WRITE = 64, EXIT = 93, REBOOT = 142, SETSID = 157, UNAME = 160, SETHOST = 161, SYSINFO = 179, EXECVE = 221, MMAP = 222, WAIT4 = 260, CLOCK64 = 403, SLEEP64 = 407, POLL64 = 414 };
 
 // Starts another program. There is no memory protection, so the child borrows our memory until it execs.
 long spawn(const char *path, char *const *argv, char *const *envp);
@@ -134,6 +139,100 @@ static void blood(void) {
   end_show();
 }
 
+// ---- the card's folder, and the board itself: see Grain/home.h ----
+enum { LIST = 1, OPEN, CREATE, GET, PUT, DONE, REMOVE, LED, TEMPERATURE };
+static int board(int what, const void *p, int n) {
+  static volatile struct { u32 what; const void *p; int n, result; } r; r.what = what; r.p = p; r.n = n; r.result = -1;
+  asm volatile("" ::: "memory"); *(volatile u32 *)0x10002000 = (u32)&r; asm volatile("" ::: "memory"); return r.result;
+}
+static char piece[2048];
+static int len(const char *s) { int n = 0; while (s[n]) ++n; return n; }
+static const char *base(const char *s) { const char *b = s; for (; *s; ++s) if (*s == '/') b = s + 1; return b; }
+
+// Copies a file to the card. Says whether it worked; a folder does not.
+static int save_file(const char *path) {
+  const long f = sys(OPENAT, -100, (long)path, 0, 0, 0); if (f < 0) return 0;
+  long n = sys(READ, f, (long)piece, sizeof piece, 0, 0); int ok = n >= 0 && board(CREATE, base(path), 0) == 0;
+  while (ok && n > 0) { ok = board(PUT, piece, n) == n; n = sys(READ, f, (long)piece, sizeof piece, 0, 0); }
+  sys(CLOSE, f, 0, 0, 0, 0); return ok && n == 0 && board(DONE, 0, 0) == 0;
+}
+static int load_file(const char *name) { // into /root
+  char path[72] = "/root/"; memcpy(path + 6, name, len(name) + 1);
+  if (board(OPEN, name, 0) < 0) return 0;
+  int n = board(GET, piece, sizeof piece); const int program = n > 3 && ((piece[0] == '#' && piece[1] == '!') || (piece[0] == 'b' && piece[1] == 'F' && piece[2] == 'L'));
+  const long f = sys(OPENAT, -100, (long)path, 01101, program ? 0755 : 0644, 0); if (f < 0) { board(DONE, 0, 0); return 0; }
+  int ok = 1; while (n > 0 && ok) { ok = sys(WRITE, f, (long)piece, n, 0, 0) == n; n = board(GET, piece, sizeof piece); }
+  sys(CLOSE, f, 0, 0, 0, 0); board(DONE, 0, 0); return ok && n == 0;
+}
+static void load_all(void) {
+  static char name[64]; int files = 0, size;
+  for (int i = 0; i < 100 && (size = board(LIST, name, i)) >= 0; ++i) if (size <= 1 << 20) files += load_file(name);
+  if (files) { put("  "); ink(8); num(files, 0); put(files > 1 ? " files" : " file"); put(" from the card\33[0m\n\n"); flush(); }
+}
+static int save(int n, char **files) {
+  int saved = 0, bad = 0;
+  if (n) for (int i = 0; i < n; ++i) { if (save_file(files[i])) ++saved; else { put("could not save "); put(files[i]); ch('\n'); ++bad; } }
+  else {
+    static u8 d[2048]; const long f = sys(OPENAT, -100, (long)"/root", 0200000, 0, 0); long got; sys(CHDIR, (long)"/root", 0, 0, 0, 0);
+    while (f >= 0 && (got = sys(GETDENTS, f, (long)d, sizeof d, 0, 0)) > 0) for (long o = 0; o < got; o += d[o + 16] | d[o + 17] << 8) {
+      const char *name = (char *)d + o + 19; if (d[o + 18] != 8 || same(name, ".hush_history")) continue; // plain files only
+      if (save_file(name)) ++saved; else { put("could not save "); put(name); ch('\n'); ++bad; } }
+  }
+  num(saved, 0); put(saved == 1 ? " file" : " files"); put(" on the card\n"); flush(); return bad != 0;
+}
+static int card(int n, char **a) {
+  if (n == 2 && same(a[0], "rm")) { if (board(REMOVE, a[1], 0) == 0) return 0; put("no such file on the card\n"); flush(); return 1; }
+  static char name[64]; int size, i = 0; for (; (size = board(LIST, name, i)) >= 0; ++i) { num(size, 8); put("  "); put(name); ch('\n'); }
+  if (!i) put("Nothing yet. `save` puts the files\nin /root here.\n");
+  flush(); return 0;
+}
+static int light(int n, char **a) {
+  static const struct { const char *name; u32 color; } known[] = {{"red", 0x400000}, {"green", 0x004000}, {"blue", 0x000050}, {"yellow", 0x302000}, {"purple", 0x280040}, {"white", 0x202020}, {"off", 0}};
+  if (n) { for (unsigned i = 0; i < sizeof known / sizeof *known; ++i) if (same(a[0], known[i].name)) return board(LED, 0, known[i].color) != 0;
+    u32 v = 0; int k = 0; for (; a[0][k]; ++k) { const char c = a[0][k] | 32; if (c >= '0' && c <= '9') v = v << 4 | (c - '0'); else if (c >= 'a' && c <= 'f') v = v << 4 | (c - 87); else break; }
+    if (k == 6 && !a[0][k]) return board(LED, 0, v) != 0; }
+  put("led red, green, blue, yellow, purple,\nwhite, off, or a color like 20ff00\n"); flush(); return 1;
+}
+static int temp(void) { const int t = board(TEMPERATURE, 0, 0); num(t / 10, 0); ch('.'); num(t % 10, 0); put(" C in the chip\n"); flush(); return 0; }
+
+// The editor. What the keys do and how the page looks is in Blood (blood/edit/edit.blood).
+#define TEXT 65536
+u32 edit_key(u8 *text, u32 tn, i32 *s, u32 sn, u32 key);
+void edit_draw(const u8 *text, u32 tn, i32 *s, u32 sn, u8 *page, u32 pn);
+static int text_editor(const char *path) {
+  static i32 s[16]; u8 *text = (u8 *)sys6(MMAP, 0, TEXT, 3, 0x22, -1, 0); const char *say = "";
+  if ((u32)text > 0xfffff000u) { put("not enough memory\n"); flush(); return 1; }
+  long f = sys(OPENAT, -100, (long)path, 0, 0, 0), n = 0; int used_ = 0;
+  if (f >= 0) { while (used_ < TEXT && (n = sys(READ, f, (long)(text + used_), TEXT - used_, 0, 0)) > 0) used_ += n; char c; const int more = used_ == TEXT && sys(READ, f, (long)&c, 1, 0, 0) > 0; sys(CLOSE, f, 0, 0, 0, 0);
+    if (n < 0 || more) { put(more ? "over 64 KB is too long to edit\n" : "that is not a file\n"); flush(); return 1; } }
+  s[0] = used_; s[5] = -1; begin_show(); { u32 raw[15]; memcpy(raw, tty, sizeof raw); raw[0] &= ~0x400u; raw[3] &= ~(1u | 2u | 8u); sys(IOCTL, 0, 0x5402, (long)raw, 0, 0); } // Ctrl-S and Ctrl-C are keys here
+  for (int leaving = 0;;) {
+    edit_draw(text, TEXT, s, 16, want[0][0], (ROWS - 1) * COLS * 2);
+    char line[COLS + 1]; int k = 0; for (const char *q = base(path); *q && k < 16; ++q) line[k++] = *q;
+    if (s[4]) line[k++] = '*';
+    line[k++] = ' '; { char b[8]; int i = 0; u32 v = s[10]; do b[i++] = '0' + v % 10; while (v /= 10); while (i) line[k++] = b[--i]; }
+    const char *right = *say ? say : "^S save  ^X leave"; const int r = COLS - 1 - len(right); while (k < COLS) line[k++] = ' '; for (int i = 0; right[i] && r + i < COLS; ++i) line[r + i] = right[i];
+    for (int x = 0; x < COLS; ++x) want[ROWS - 1][x][0] = line[x], want[ROWS - 1][x][1] = x < r ? 12 : *say ? 13 : 8;
+    put("\33[?25l"); show(); at(s[8], s[9]); put("\33[?25h"); rush();
+    char keys[32]; n = sys(READ, 0, (long)keys, sizeof keys, 0, 0); if (n <= 0) break;
+    int out_ = 0; say = "";
+    for (int i = 0; i < n && !out_; ++i) {
+      const u32 did = edit_key(text, TEXT, s, 16, (u8)keys[i]);
+      if (did == 1) {
+        f = sys(OPENAT, -100, (long)path, 01101, 0644, 0); int o = 0; while (f >= 0 && o < s[0] && (n = sys(WRITE, f, (long)(text + o), s[0] - o, 0, 0)) > 0) o += n;
+        if (f >= 0) sys(CLOSE, f, 0, 0, 0, 0);
+        char here[72] = ""; const int b = base(path) - path; // the folder it is in
+        if (!b) sys(GETCWD, (long)here, sizeof here, 0, 0, 0); else if (b < 60) { memcpy(here, path, b - 1); here[b - 1] = 0; }
+        if (f < 0 || o < s[0]) say = "could not save"; else { s[4] = 0; say = !same(here, "/root") ? "saved" : save_file(path) ? "saved, and on the card" : "saved, but not on the card"; }
+        leaving = 0; n = 0;
+      } else if (did == 2) { if (s[4] && !leaving) { leaving = 1; say = "not saved. ^X again to leave"; } else out_ = 1; }
+      else leaving = 0;
+    }
+    if (out_) break;
+  }
+  end_show(); return 0;
+}
+
 static void clock(void) {
   static const u32 digit[11] = {075557, 026227, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717, 002020}; begin_show();
   do {
@@ -170,7 +269,7 @@ static void fetch(void) {
 }
 
 static void help(void) {
-  static const char *t[] = {"fetch", "about this system", "donut", "a spinning donut", "blood", "drips and splashes", "rain", "digital rain", "life", "Conway's game of life", "clock", "time since boot", "top", "running programs", "ls, ps, cat..", "the usual", "reboot", "start again"};
+  static const char *t[] = {"fetch", "about this system", "donut", "a spinning donut", "blood", "drips and splashes", "rain", "digital rain", "life", "Conway's game of life", "clock", "time since boot", "edit file", "write something", "save", "keep /root on the card", "card", "what is kept there", "led, temp", "the board itself", "top", "running programs", "ls, ps, cat..", "the usual", "reboot", "start again"};
   put("\n"); for (unsigned i = 0; i < sizeof t / sizeof *t; i += 2) { put("  "); ink(12); put(t[i]); put("\33[0m\33[18G"); put(t[i + 1]); ch('\n'); }
   put("\n  "); ink(8); put("any key leaves a show\33[0m\n\n"); flush();
 }
@@ -186,6 +285,7 @@ static void init(void) {
   sys(IOCTL, 0, 0x540E, 1, 0, 0); { short w[4] = {ROWS, COLS, 0, 0}; sys(IOCTL, 0, 0x5414, (long)w, 0, 0); }
   static char *const greet[] = {"fetch", 0}, *const shell[] = {"-sh", 0}; put("\33[2J\33[H"); flush();
   int st; long p = spawn("/bin/rice", greet, env); if (p > 0) sys(WAIT4, p, (long)&st, 0, 0, 0);
+  load_all();
   for (;;) {
     p = spawn("/bin/sh", shell, env); long g;
     do g = sys(WAIT4, -1, (long)&st, 0, 0, 0); while (g != p && g > 0);
@@ -198,6 +298,11 @@ void begin(long *sp) {
   if (same(n, "init")) init();
   else if (same(n, "donut")) donut(); else if (same(n, "blood")) blood(); else if (same(n, "rain")) rain(); else if (same(n, "life")) life(); else if (same(n, "clock")) clock();
   else if (same(n, "menu")) help();
+  else if (same(n, "save")) sys(EXIT, save(sp[0] - 1, argv + 1), 0, 0, 0, 0);
+  else if (same(n, "card")) sys(EXIT, card(sp[0] - 1, argv + 1), 0, 0, 0, 0);
+  else if (same(n, "led")) sys(EXIT, light(sp[0] - 1, argv + 1), 0, 0, 0, 0);
+  else if (same(n, "temp")) sys(EXIT, temp(), 0, 0, 0, 0);
+  else if (same(n, "edit")) { if (sp[0] == 2) sys(EXIT, text_editor(argv[1]), 0, 0, 0, 0); put("edit needs the name of one file\n"); flush(); }
   else if (same(n, "reboot") || same(n, "poweroff")) sys(REBOOT, 0xfee1dead, 672274793, *n == 'r' ? 0x01234567 : 0x4321fedc, 0, 0);
   else fetch();
   sys(EXIT, 0, 0, 0, 0, 0);

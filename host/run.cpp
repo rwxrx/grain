@@ -1,13 +1,16 @@
 // Runs Grain on a computer with the board's memory sizes.  run Image frames "keys" seconds [ring KB] [count]
 // count prints how often each page after the kernel was needed, for guest/pages.txt.
+// \n in the keys is Enter, and the character 6 waits a second and a half.
 // Pages go through the same squeezer and to a pretend card. Every page that comes back is compared.
 #include "../Grain/vm.h"
 #include "../Grain/devicetree.h"
 #include "../Grain/squeeze.h"
+#include "../Grain/home.h"
 #include "../Grain/kernel.h"
 #include "pack.h"
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <vector>
 static std::vector<uint8_t> image, card(vm::RAM); static std::string keys; static size_t used; static uint32_t clockUs; static std::string out; static uint32_t dt;
@@ -27,9 +30,23 @@ bool original(int p, uint8_t *t) { if (p * PAGE >= image.size()) return false; +
 const uint8_t *direct(int p) { return (p + 1) * PAGE <= rawEnd || plain[p - rawEnd / PAGE] ? &image[p * PAGE] : nullptr; }
 const uint8_t *same(int p) { const int i = squeezer.image(p); return i >= 0 && plain[i] ? &image[rawEnd + i * PAGE] : nullptr; }
 void output(char c) { out += c; }
-bool inputReady() { return used < keys.size() && out.find("\33[1;32m>") != out.npos; }
+bool inputReady() { static uint32_t until; if (used < keys.size() && keys[used] == 6) { if (!until) until = clockUs + 1500000; if (clockUs < until) return false; until = 0; ++used; }
+  return used < keys.size() && out.find("\33[1;32m>") != out.npos; }
 int input() { return inputReady() ? (uint8_t)keys[used++] : -1; }
 uint32_t micros32() { return clockUs; }
+void service(uint32_t at) { home::serve(m, at); }
+}
+namespace home { // the card's folder, and what is in it at the start
+static std::map<std::string, std::string> files = {{"hello.sh", "#!/bin/sh\necho hello from the card\n"}}; static std::string made, data; static size_t place; static int use;
+int list(int i, char *n) { for (auto &f : files) if (!i--) { strcpy(n, f.first.c_str()); return f.second.size(); } return -1; }
+int open(const char *n) { if (!files.count(n)) return -1; data = files[n]; place = 0; use = 1; return data.size(); }
+int create(const char *n) { made = n; data = ""; use = 2; return 0; }
+int read(uint8_t *t, int n) { if (use != 1) return -1; if (n > (int)(data.size() - place)) n = data.size() - place; memcpy(t, &data[place], n); place += n; return n; }
+int write(const uint8_t *f, int n) { if (use != 2) return -1; data.append((const char *)f, n); return n; }
+int close() { if (!use) return -1; if (use == 2) files[made] = data; use = 0; return 0; }
+int remove(const char *n) { return files.erase(n) ? 0 : -1; }
+int led(uint32_t c) { fprintf(stderr, "light %06x\n", c); return 0; }
+int temperature() { return 415; }
 }
 int main(int ac, char **av) {
   if (ac < 5) { fprintf(stderr, "run Image frames \"keys\" seconds\n"); return 1; }
@@ -50,6 +67,7 @@ int main(int ac, char **av) {
     if (out.find("Kernel panic") != out.npos) { out += "\n!!"; break; }
   }
   fprintf(stderr, "end: %.1fM instructions, %ld reads, %ld writes, about %.1f s of card, %u faults\n", n / 1e6, reads, writes, cardMs / 1e3, m.faults);
+  for (auto &f : home::files) fprintf(stderr, "on the card: %s, %zu bytes, sum %u\n", f.first.c_str(), f.second.size(), [&] { uint32_t s = 0; for (uint8_t c : f.second) s = s * 31 + c; return s; }());
   if (wrong || squeezer.damaged) { printf("%ld pages came back wrong, %u damaged\n", wrong, squeezer.damaged); return 1; }
   if (ac > 6) for (size_t i = 0; i < prints.size() / 2; ++i) fprintf(stderr, "%d%c", needed[i], i % 32 == 31 ? '\n' : ' ');
   fwrite(out.data(), 1, out.size(), stdout);

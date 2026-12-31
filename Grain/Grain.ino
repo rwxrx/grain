@@ -16,6 +16,7 @@
 #define VM_FAST __attribute__((section(".iram1.vm"), noinline))
 #include "desk.h"
 #include "devicetree.h"
+#include "home.h"
 #include "kernel.h"
 #include "squeeze.h"
 #include "vm.h"
@@ -70,6 +71,34 @@ bool original(int page, uint8_t *to) {
 void imagePage(int page, uint8_t *to) { if (const uint8_t *d = direct(page)) memcpy(to, d, PAGE); else original(page, to); }
 int sameAs(uint32_t h1, uint32_t h2) { for (int i = 0; i < REST_PAGES; ++i) if (PRINTS[i][0] == h1 && PRINTS[i][1] == h2) return KERNEL_PAGES + i; return -1; }
 uint32_t micros32() { return micros(); }
+__attribute__((noinline)) void service(uint32_t at) { home::serve(machine, at); } // not inside run(), which has to be small
+}
+
+// ---- what programs can ask for ----------------------------------------------------------------
+static FIL file; static enum { NONE, READING, MAKING } fileUse; static char filePath[96];
+namespace home {
+static const char FOLDER[] = "0:/linux/home", NEW[] = "0:/linux/home.new"; // a new file, until it is complete
+static const char *path(const char *name) { static char s[96]; snprintf(s, sizeof s, "%s/%s", FOLDER, name); return s; }
+static bool own(const FILINFO &i) { return !(i.fattrib & (AM_DIR | AM_HID | AM_SYS)) && allowed(i.fname) && i.fsize < vm::RAM; } // not a folder, nor what computers leave behind
+int list(int index, char *name) {
+  FF_DIR dir; FILINFO info; int size = -1; lights |= 1; if (f_opendir(&dir, FOLDER)) return -1;
+  while (!f_readdir(&dir, &info) && info.fname[0]) if (own(info) && !index--) { strcpy(name, info.fname); size = info.fsize; break; }
+  f_closedir(&dir); return size;
+}
+static void drop() { if (fileUse) f_close(&file); if (fileUse == MAKING) f_unlink(NEW); fileUse = NONE; }
+int open(const char *name) { drop(); if (f_open(&file, path(name), FA_READ)) return -1; fileUse = READING; return f_size(&file); }
+int create(const char *name) { drop(); if (f_open(&file, NEW, FA_CREATE_ALWAYS | FA_WRITE)) return -1; fileUse = MAKING; strcpy(filePath, path(name)); return 0; }
+int read(uint8_t *to, int count) { UINT n; lights |= 1; return fileUse != READING || f_read(&file, to, count, &n) ? -1 : (int)n; }
+int write(const uint8_t *from, int count) { UINT n; lights |= 2; return fileUse != MAKING || f_write(&file, from, count, &n) || (int)n < count ? -1 : (int)n; }
+int close() {
+  const auto was = fileUse; fileUse = NONE; if (was == NONE) return -1;
+  if (f_close(&file)) { if (was == MAKING) f_unlink(NEW); return -1; }
+  if (was == READING) return 0;
+  f_unlink(filePath); return f_rename(NEW, filePath) ? -1 : 0;
+}
+int remove(const char *name) { return f_unlink(path(name)) ? -1 : 0; }
+int led(uint32_t c) { rgbLedWrite(PIN_LED, c >> 16 & 255, c >> 8 & 255, c & 255); return 0; }
+int temperature() { return (int)(temperatureRead() * 10); }
 }
 
 extern "C" void blood_oops(int, int) __asm__("__blood_trap_assertion_failed_id"); // Blood calls this if it is given nonsense
@@ -169,7 +198,7 @@ static void stop(const char *why) {
 static bool openCard() {
   SPI.begin(7, 5, 6); gpio_pullup_en(GPIO_NUM_5);
   if (!SD.begin(SD_CS, SPI, 25000000, "/sd", 3)) return false;
-  f_mkdir("0:/linux"); static FIL f; FILINFO info; const bool there = f_stat(SWAP, &info) == FR_OK && info.fsize == vm::RAM;
+  f_mkdir("0:/linux"); f_mkdir("0:/linux/home"); FIL &f = file; FILINFO info; const bool there = f_stat(SWAP, &info) == FR_OK && info.fsize == vm::RAM;
   if (f_open(&f, SWAP, FA_OPEN_ALWAYS | FA_WRITE | FA_READ)) return false;
   if (!there && (f_lseek(&f, vm::RAM) || f_tell(&f) != vm::RAM || f_sync(&f))) { f_close(&f); return false; }
   FATFS *fs = f.obj.fs; if (fs->csize < 8 || fs->csize % 8) { f_close(&f); return false; }

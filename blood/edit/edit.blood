@@ -1,0 +1,224 @@
+namespace edit
+
+// Grain's text editor. The text is one long row of bytes, with 10 at the end of each line. This part turns
+// keys into changes and draws the page; the C in guest/rice.c reads the keys and the files.
+// What is kept between keys, in s:
+//   0 length of the text, 1 where the cursor is, 2 start of the top line, 3 how far the page is moved sideways
+//   4 whether the text has changed, 5 the column that up and down aim for (-1: where the cursor is)
+//   6 how far into an arrow key's code we are, 7 its number, 8 and 9 the cursor on the screen, 10 its line
+// The page is 43 by 17, two bytes for each place: the character and its color.
+
+@overflow(wrap) @inline(always)
+priv fn get(s: [i32], i: i32) -> i32 { s[i.to_u64()] }
+@overflow(wrap) @inline(always)
+priv fn set(mut s: [i32], i: i32, v: i32) { s[i.to_u64()] = v }
+@overflow(wrap) @inline(always)
+priv fn at(text: [u8], i: i32) -> i32 { text[i.to_u64()].to_i32() }
+
+@overflow(wrap)
+priv fn line_start(text: [u8], from: i32) -> i32 {
+    let i: i32 = from
+    while i > 0 && at(text, i - 1) != 10 { i = i - 1 }
+    i
+}
+
+@overflow(wrap)
+priv fn line_end(text: [u8], len: i32, from: i32) -> i32 {
+    let i: i32 = from
+    while i < len && at(text, i) != 10 { i = i + 1 }
+    i
+}
+
+// The column after a character: a tab goes on to the next multiple of 4.
+@overflow(wrap) @inline(always)
+priv fn after(column: i32, c: i32) -> i32 { if c == 9 { (column | 3) + 1 } else { column + 1 } }
+
+@overflow(wrap)
+priv fn column_of(text: [u8], from: i32, to: i32) -> i32 {
+    let i: i32 = from
+    let column: i32 = 0
+    while i < to {
+        column = after(column, at(text, i))
+        i = i + 1
+    }
+    column
+}
+
+// Puts the cursor on the line that starts at `line`, as near to the wanted column as it goes.
+@overflow(wrap)
+priv fn land(text: [u8], mut s: [i32], line: i32) {
+    let len: i32 = get(s, 0)
+    let want: i32 = get(s, 5)
+    let i: i32 = line
+    let column: i32 = 0
+    while i < len && at(text, i) != 10 && after(column, at(text, i)) <= want {
+        column = after(column, at(text, i))
+        i = i + 1
+    }
+    set(mut s, 1, i)
+}
+
+@overflow(wrap)
+priv fn go_lines(text: [u8], mut s: [i32], by: i32) {
+    let cursor: i32 = get(s, 1)
+    let line: i32 = line_start(text, cursor)
+    if get(s, 5) < 0 { set(mut s, 5, column_of(text, line, cursor)) }
+    let left: i32 = by
+    while left < 0 && line > 0 {
+        line = line_start(text, line - 1)
+        left = left + 1
+    }
+    while left > 0 {
+        let end: i32 = line_end(text, get(s, 0), line)
+        if end >= get(s, 0) { break }
+        line = end + 1
+        left = left - 1
+    }
+    land(text, mut s, line)
+}
+
+@overflow(wrap)
+priv fn insert(mut text: [u8], mut s: [i32], c: i32) {
+    let len: i32 = get(s, 0)
+    let cursor: i32 = get(s, 1)
+    if len >= text.len().to_i32() { return }
+    let i: i32 = len
+    while i > cursor {
+        text[i.to_u64()] = text[(i - 1).to_u64()]
+        i = i - 1
+    }
+    text[cursor.to_u64()] = c.to_u8()
+    set(mut s, 0, len + 1)
+    set(mut s, 1, cursor + 1)
+    set(mut s, 4, 1)
+}
+
+// Takes out the character at i.
+@overflow(wrap)
+priv fn remove(mut text: [u8], mut s: [i32], i: i32) {
+    let len: i32 = get(s, 0)
+    if i < 0 || i >= len { return }
+    let k: i32 = i
+    while k + 1 < len {
+        text[k.to_u64()] = text[(k + 1).to_u64()]
+        k = k + 1
+    }
+    set(mut s, 0, len - 1)
+    set(mut s, 1, i)
+    set(mut s, 4, 1)
+}
+
+@overflow(wrap)
+priv fn move_key(mut text: [u8], mut s: [i32], c: i32) {
+    let cursor: i32 = get(s, 1)
+    let number: i32 = get(s, 7)
+    if c == 65 { go_lines(text, mut s, -1); return }
+    if c == 66 { go_lines(text, mut s, 1); return }
+    if c == 126 && number == 5 { go_lines(text, mut s, -16); return }
+    if c == 126 && number == 6 { go_lines(text, mut s, 16); return }
+    set(mut s, 5, -1)
+    if c == 67 && cursor < get(s, 0) { set(mut s, 1, cursor + 1) }
+    if c == 68 && cursor > 0 { set(mut s, 1, cursor - 1) }
+    if c == 72 || (c == 126 && (number == 1 || number == 7)) { set(mut s, 1, line_start(text, cursor)) }
+    if c == 70 || (c == 126 && (number == 4 || number == 8)) { set(mut s, 1, line_end(text, get(s, 0), cursor)) }
+    if c == 126 && number == 3 { remove(mut text, mut s, cursor) }
+}
+
+// One byte from the keyboard. Returns 1 to save and 2 to leave.
+@export("edit_key") @overflow(wrap)
+pub fn edit_key(mut text: [u8], mut s: [i32], key: u32) -> u32 {
+    let c: i32 = (key & 255).to_i32()
+    let state: i32 = get(s, 6)
+    if state == 1 {
+        set(mut s, 6, if c == 91 || c == 79 { 2 } else { 0 })
+        set(mut s, 7, 0)
+        return 0
+    }
+    if state == 2 {
+        if c >= 48 && c <= 57 {
+            set(mut s, 7, (get(s, 7) * 10 + c - 48) & 255)
+            return 0
+        }
+        if c == 59 { return 0 }
+        set(mut s, 6, 0)
+        move_key(mut text, mut s, c)
+        return 0
+    }
+    if c == 27 { set(mut s, 6, 1); return 0 }
+    if c == 19 { return 1 }
+    if c == 24 { return 2 }
+    set(mut s, 5, -1)
+    if c == 8 || c == 127 {
+        remove(mut text, mut s, get(s, 1) - 1)
+    } else if c == 13 {
+        insert(mut text, mut s, 10)
+    } else if c == 9 || c == 10 || c >= 32 {
+        insert(mut text, mut s, c)
+    }
+    0
+}
+
+// Draws the page around the cursor.
+@export("edit_draw") @overflow(wrap)
+pub fn edit_draw(text: [u8], mut s: [i32], mut page: [u8]) {
+    if page.len() < 1462 { return }
+    let len: i32 = get(s, 0)
+    let cursor: i32 = get(s, 1)
+    let line: i32 = line_start(text, cursor)
+    let top: i32 = get(s, 2)
+    if top > len || line < top { top = line }
+    top = line_start(text, top)
+    // How far down the cursor's line is. Past the last row, the page moves down.
+    let row: i32 = 0
+    let i: i32 = top
+    while i < line {
+        if at(text, i) == 10 { row = row + 1 }
+        i = i + 1
+    }
+    while row > 16 {
+        top = line_end(text, len, top) + 1
+        row = row - 1
+    }
+    let column: i32 = column_of(text, line, cursor)
+    let side: i32 = get(s, 3)
+    if column < side || column > side + 41 { side = if column > 41 { column - 30 } else { 0 } }
+    set(mut s, 2, top)
+    set(mut s, 3, side)
+    set(mut s, 8, column - side)
+    set(mut s, 9, row)
+    let k: i32 = 0
+    while k < 731 {
+        page[(k * 2).to_u64()] = 32
+        page[(k * 2 + 1).to_u64()] = 15
+        k = k + 1
+    }
+    let y: i32 = 0
+    let x: i32 = 0
+    i = top
+    let note: bool = false
+    while i < len && y < 17 {
+        let c: i32 = at(text, i)
+        if c == 10 {
+            y = y + 1
+            x = 0
+            note = false
+        } else {
+            if c == 35 && x == 0 { note = true } // a line that starts with # is a note
+            let sx: i32 = x - side
+            if sx >= 0 && sx < 43 && c != 9 {
+                let p: i32 = (y * 43 + sx) * 2
+                page[p.to_u64()] = if c > 32 && c < 127 { c.to_u8() } else if c == 32 { 32 } else { 63 }
+                page[(p + 1).to_u64()] = if note { 8 } else { 15 }
+            }
+            x = after(x, c)
+        }
+        i = i + 1
+    }
+    let n: i32 = 1
+    i = 0
+    while i < line {
+        if at(text, i) == 10 { n = n + 1 }
+        i = i + 1
+    }
+    set(mut s, 10, n)
+}
