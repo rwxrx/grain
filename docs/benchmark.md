@@ -1,7 +1,7 @@
 # Benchmark
 
-Three builds of Grain, timed on the same board with the same SD card on 30 December 2026. The liquid was added
-afterwards and is in none of them.
+Three builds of Grain, timed on the same board with the same SD card on 30 December 2026. The `blood`
+program came later and is in none of them.
 
 - **v1.0.0** is the current release.
 - **Next version** adds a squeezer, which compresses Linux's memory to use the SD card less. Not released yet.

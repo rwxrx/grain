@@ -9,7 +9,7 @@ For no good reason.
 
 <img src="docs/grain.gif" width="640" alt="Grain running: system info with a small penguin, then a spinning donut, digital rain and the game of life, changing themes along the way">
 
-[The liquid](#the-liquid) · [Install](#install) · [Use](#use) · [Speed](#speed) · [How it works](#how-it-works) · [Build](#build)
+[`blood`](#blood) · [Install](#install) · [Use](#use) · [Speed](#speed) · [How it works](#how-it-works) · [Build](#build)
 
 </div>
 
@@ -19,26 +19,27 @@ thumb-sized board that cannot run Linux. So Grain imitates a computer that can. 
 
 | | |
 |---|---|
-| Start to prompt | about 30 seconds |
+| Start to prompt | about 22 seconds |
 | Speed | about 3 million instructions a second |
 | Donut | about 10 frames a second |
 | `ls` | a few seconds. It gets there. |
 
-*The film is Grain's own code running on a computer, which does not have to wait for an SD card. The
+*The GIF is Grain's own code running on a computer, which does not have to wait for an SD card. The
 numbers in the table are from the board.*
 
-## The liquid
-<img src="benchmark/liquid.gif" width="640" alt="Thick red liquid runs down from the top of Grain's screen and drops into a pool that tilts from side to side">
+## `blood`
+<img src="benchmark/liquid.gif" width="640" alt="Blood drips down Grain's screen, splashes, and fills a pool that tilts from side to side">
 
-This is Grain with parts written in [Blood](https://github.com/anomalyco/blood), a new programming language. It is a
-private experiment beside [the public Grain](https://github.com/rwxrx/grain).
+Type `blood` and the screen bleeds. It drips from the top, splashes, and fills a pool that tips from side to side
+until it gets too full and drains.
 
-- **The liquid** (`blood/liquid/liquid.blood`) is a program inside Linux. Type `blood`, or tap BOOT until it comes up.
-  Blood works out the drips, the drops and the pool, and writes the text that draws them. It runs at about 14 frames
-  a second on the board. A little C in `guest/rice.c` starts it and watches for a key.
-- **The squeezer** (`blood/squeeze.blood`) keeps Linux's memory off the slow SD card. See [Speed](#speed).
+It is written in [Blood](https://github.com/anomalyco/blood), a new programming language, and runs at about 14 frames
+a second on the board. The code is in `blood/liquid/liquid.blood`. A little C in `guest/rice.c` starts it and stops it
+when you press a key.
 
-The film was made on a computer. Everything else is C++ and C, as in the public Grain.
+Blood also does a job you can't see: `blood/squeeze.blood` keeps Linux's memory off the slow SD card
+([Speed](#speed)). The rest is C++ and C, as in [the public Grain](https://github.com/rwxrx/grain). This repo is a
+private experiment.
 
 ## Themes
 Tokyo Night, Catppuccin, Gruvbox, Nord and Rice Paddy. Hold the button for the next one.
@@ -111,17 +112,17 @@ This repo uses the Blood squeezer. The next public version uses the C++ one.
 - `Grain/desk.h` draws the desktop. The chip has no room for a copy of the picture, so every piece is
   worked out again whenever it changes.
 - `guest/rice.c` is the first program Linux starts, and also the donut, the rain and the rest. It is
-  22 KB in all, with the liquid.
+  22 KB in all, with `blood`.
 - `Grain/blood.S` and `guest/liquid.S` are made from the Blood code, so building Grain does not need Blood.
 
 ## Build
     linux/build.sh /some/work/folder   # Linux itself, about an hour, once
     ./build.sh                         # grain.bin and grain-full.bin
     blood/to_chip.sh                   # only after changing the squeezer: needs Blood 0.0.26 and LLVM 23
-    blood/liquid/to_guest.sh           # only after changing the liquid: the same
+    blood/liquid/to_guest.sh           # only after changing `blood`: the same
     test/run.sh                        # starts Linux in the same engine on your computer
 
-The film at the top is made by `host/film.cpp`.
+The GIF at the top is made by `host/film.cpp`.
 
 ## Join in
 Grain is a toy, and more toys are welcome. Good first things to make:

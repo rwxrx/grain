@@ -123,7 +123,7 @@ static void life(void) {
   end_show();
 }
 
-// The liquid is written in Blood (blood/liquid/liquid.blood), down to the text it sends to the terminal.
+// This one is written in Blood (blood/liquid/liquid.blood), down to the text it sends to the terminal.
 u32 liquid_frame(i32 *s, u32 sn, u8 *was, u32 wn, u8 *to, u32 tn, u32 luck);
 void __blood_trap_bounds_check_id(void) { end_show(); put("blood: out of bounds\n"); flush(); for (;;) sys(EXIT, 1, 0, 0, 0, 0); }
 void __blood_trap_assertion_failed_id(void) { __blood_trap_bounds_check_id(); }
@@ -170,7 +170,7 @@ static void fetch(void) {
 }
 
 static void help(void) {
-  static const char *t[] = {"fetch", "about this system", "donut", "a spinning donut", "blood", "thick red liquid", "rain", "digital rain", "life", "Conway's game of life", "clock", "time since boot", "top", "running programs", "ls, ps, cat..", "the usual", "reboot", "start again"};
+  static const char *t[] = {"fetch", "about this system", "donut", "a spinning donut", "blood", "drips and splashes", "rain", "digital rain", "life", "Conway's game of life", "clock", "time since boot", "top", "running programs", "ls, ps, cat..", "the usual", "reboot", "start again"};
   put("\n"); for (unsigned i = 0; i < sizeof t / sizeof *t; i += 2) { put("  "); ink(12); put(t[i]); put("\33[0m\33[18G"); put(t[i + 1]); ch('\n'); }
   put("\n  "); ink(8); put("any key leaves a show\33[0m\n\n"); flush();
 }

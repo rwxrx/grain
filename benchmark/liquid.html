@@ -12,7 +12,7 @@ pre{margin:0;background:var(--code);padding:16px;font:14px/1.6 "JetBrains Mono",
 table{border-collapse:collapse;width:100%;margin-top:14px}td,th{text-align:left;padding:11px 14px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}thead th{border-bottom:2px solid var(--ink)}
 @media(max-width:760px){.top,.pair{grid-template-columns:minmax(0,1fr)}table{font-size:15px}}
 </style></head><body><main>
-<div class="top"><div><h1>What the Blood code does, next to the C++</h1><p>Type <b>blood</b> in Grain and this runs. The drips, the drops, the splashes and the tilting pool are all worked out by Blood code.</p><p class="small">Filmed with Grain running on a computer. On the board it draws about 14 frames a second.</p></div><img src="liquid.gif" alt="Red liquid dripping from the top of Grain's screen into a pool that tilts from side to side"></div>
+<div class="top"><div><h1>What the Blood code does, next to the C++</h1><p>Type <b>blood</b> in Grain and this runs. The drips, the drops, the splashes and the tilting pool are all worked out by Blood code.</p><p class="small">The GIF was made with Grain running on a computer. On the board it draws about 14 frames a second.</p></div><img src="liquid.gif" alt="Red liquid dripping from the top of Grain's screen into a pool that tilts from side to side"></div>
 
 <section><h2>First, what is the difference?</h2><p>C++ and Blood are two languages for writing the same kind of instructions. Both get translated into the simple steps the chip understands, so the chip can't tell which one you used. What differs is how much the language checks your work.</p><p>Think of two assistants. C++ does exactly what you say, at once, even if it's a mistake. Blood asks you to spell things out, and stops if something doesn't add up.</p></section>
 
@@ -30,7 +30,7 @@ if (o &gt;= stop) return 0;</pre><p><mark>continue</mark> means “skip to the n
 o = o + 1</pre><p>“Only write if there's room.” I wrote that check, but Blood also knows how big the box is. If I had forgotten, the program would have stopped instead of damaging something else.</p></div></div>
 <p>The two gave different answers for the same page, and that's how the mistake showed up. The C++ is fixed: it now always reaches the check.</p></section>
 
-<section><h2>A piece of the liquid</h2><p>This makes a drop fall. It runs for every drop, in every frame.</p>
+<section><h2>How a drop falls</h2><p>This is a piece of the <b>blood</b> program. It runs for every drop, in every frame.</p>
 <div class="pair"><div class="b"><h3>Blood</h3><pre>let down: i32 = get(s, i + 4) + 330
 if down &gt; 3600 { down = 3600 }
 let py: i32 = get(s, i + 2) + down</pre></div><div><h3>In plain English</h3><p>Take the drop's speed and make it a little faster. That's gravity.</p><p>If it's going too fast, hold it at top speed.</p><p>Move the drop down by that much.</p></div></div></section>
@@ -40,5 +40,5 @@ let py: i32 = get(s, i + 2) + down</pre></div><div><h3>In plain English</h3><p>T
 <tr><td>Speed</td><td>4–6% faster at squeezing</td><td>As quick in everyday use</td></tr>
 <tr><td>Catches mistakes</td><td>Few</td><td>Many more</td></tr>
 <tr><td>Maturity</td><td>Decades old, used everywhere</td><td>Very new and still changing</td></tr></tbody></table>
-<p>Grain is still mostly C++, with its Linux programs in C, a simpler relative of C++. The liquid could have been written in either. A little C still starts it, watches for a key and passes its picture to the screen.</p></section>
+<p>Grain is still mostly C++, with its Linux programs in C, a simpler relative of C++. The <b>blood</b> program could have been written in either. A little C still starts it, watches for a key and passes its picture to the screen.</p></section>
 </main></body></html>
