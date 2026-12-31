@@ -86,7 +86,8 @@ It worked, and it made the C++ better too:
   is about twice as fast.
 - **It keeps up.** Grain is just as quick with either one. Timed alone, Blood's squeezer is 4 to 6% behind the C++.
 
-The Blood build is an experiment, and its code is not published. v1.1.0 uses the C++ squeezer.
+The Blood build is an experiment on its own branch, [`blood`](../../tree/blood), with a program to look at too. v1.1.0
+uses the C++ squeezer.
 
 ## How it works
 - `Grain/vm.h` is a RISC-V computer in one file. Its memory is cut into 4 KB pages. About 67 are in RAM,

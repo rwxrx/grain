@@ -5,7 +5,7 @@ Three builds of Grain, timed on the same board with the same SD card on 30 Decem
 - **v1.0.0** is the first release.
 - **v1.1.0** adds a squeezer, which compresses Linux's memory to use the SD card less.
 - **Blood build** is v1.1.0 with the squeezer rewritten in [Blood](https://github.com/anomalyco/blood), a
-  new programming language. The rest is the same C++. It is an experiment, and its code is not published.
+  new programming language. The rest is the same C++. It is an experiment, on the [`blood` branch](../../../tree/blood).
   [Why it exists](../README.md#the-blood-build).
 
 <picture>
@@ -58,7 +58,7 @@ v1.0.0 spent half of its start waiting for it. v1.1.0 avoids the card in three w
 ## Builds
 | | v1.0.0 | v1.1.0 | Blood build |
 |---|---|---|---|
-| Status | [released](../../../releases/tag/v1.0.0) | [released](../../../releases/tag/v1.1.0) | experiment, not published |
+| Status | [released](../../../releases/tag/v1.0.0) | [released](../../../releases/tag/v1.1.0) | experiment, on the [`blood` branch](../../../tree/blood) |
 | Source | commit `5f324cd` | v1.0.0 and the changes above | v1.1.0, squeezer in Blood 0.0.26 |
 | Built | by GitHub | by hand | by hand |
 | `grain.bin` | 2,315,120 bytes | 2,319,872 bytes | 2,319,760 bytes |
