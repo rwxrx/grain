@@ -40,6 +40,7 @@ add('bin/rice', flat, 0o100755); add('init', b'bin/rice', 0o120777)
 for n_ in 'fetch donut blood rain life clock menu edit save card led temp stars fire pipes snake hop 2048 blocks calc timer stopwatch dice view theme bright stats commands'.split(): add('bin/' + n_, b'rice', 0o120777)
 for n_ in 'reboot poweroff'.split(): add('sbin/' + n_, b'../bin/rice', 0o120777)
 add('etc/hostname', 'grain\n')
+add('etc/programs', open(here + '/programs.txt').read())
 add('etc/space', '''free | grep Mem | while read a b c d; do echo "memory in use: $c of $b KB"; done
 du -sk /root | while read a b; do echo "your files:    $a KB of that"; done
 echo; echo on the card:; card

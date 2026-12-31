@@ -50,16 +50,16 @@ public:
 
   // Draws one part of the screen into `out`, row by row.
   void draw(int x0, int y0, int w, int h, uint16_t *out) const {
-    for (int y = y0; y < y0 + h; ++y) for (int x = x0; x < x0 + w; ++x) *out++ = pack(pixel(x, y), x, y);
+    uint8_t shade[W]; for (int y = y0; y < y0 + h; ++y) { wallRow(y, x0, x0 + w, shade); for (int x = x0; x < x0 + w; ++x) *out++ = pack(pixel(x, y, shade[x]), x, y); }
   }
   // One stretch of a terminal line, 8 rows high, into `out`.
   void drawText(int row, int from, int to, uint16_t *out) const {
-    const int w = (to - from) * 6;
+    const int w = (to - from) * 6; uint8_t shade[8][W]; for (int j = 0; j < 8; ++j) wallRow(TY + row * 8 + j, TX + from * 6, TX + to * 6, shade[j]);
     for (int c = from; c < to; ++c) {
       const Term::Cell &e = term.cell[row][c]; const bool here = term.cursor && blink && row == term.y && c == term.x;
       static const uint8_t DROP[2][5] = {{0, 0x18, 0x3C, 0x18, 0}, {0x30, 0x7C, 0x7F, 0x7C, 0x30}}; const bool block = e.ch > 128 && e.ch < 144;
       const uint8_t *g = e.ch == 144 || e.ch == 145 ? DROP[e.ch - 144] : FONT[(e.ch < 32 || e.ch > 126 ? 32 : e.ch) - 32], full = e.ch < 136 ? 0xFF00 >> (e.ch & 7) : (1 << (e.ch & 7)) - 1; uint32_t f = color[e.fg < 39 ? e.fg : 32]; if (here) f = t->bg;
-      for (int j = 0; j < 8; ++j) { const int y = TY + row * 8 + j; uint16_t *o = out + j * w + (c - from) * 6; const uint8_t *wp = WALLPAPER + y * W + TX + c * 6;
+      for (int j = 0; j < 8; ++j) { const int y = TY + row * 8 + j; uint16_t *o = out + j * w + (c - from) * 6; const uint8_t *wp = shade[j] + TX + c * 6;
         for (int i = 0; i < 6; ++i) { const uint32_t p = (block ? e.ch > 136 && (i == 0 || i == 5) ? full >> 1 : full : i < 5 ? g[i] : 0) >> j & 1 ? f : here ? t->from : e.bg == 33 ? glass[wp[i]] : color[e.bg]; o[i] = pack(p, TX + c * 6 + i, y); } }
     }
   }
@@ -85,8 +85,8 @@ private:
   uint32_t edge(const Box &b, int x, int y, bool active) const { const int f = (x - b.x + y - b.y) * 256 / (b.w + b.h); return active ? mix(t->from, t->to, f) : mix(t->bg, t->fg, 60); }
   static bool letter(const char *s, int x, int y) { if (x < 0 || y < 0 || y > 7) return false; const int i = x / 6, k = x % 6; for (int j = 0; j <= i; ++j) if (!s[j]) return false; return k < 5 && s[i] >= 32 && s[i] < 127 && FONT[s[i] - 32][k] >> y & 1; }
 
-  uint32_t pixel(int x, int y) const {
-    const uint8_t w = WALLPAPER[y * W + x]; int k;
+  uint32_t pixel(int x, int y, uint8_t w) const { // w: the wallpaper there
+    int k;
     if ((k = part(BAR, x, y, 5))) {
       const int ty = y - BAR.y - 3; const uint32_t back = k == 1 ? mix(glass[w], t->fg, 36) : glass[w];
       if (x < 21) { const int dx = (x - 13) * 2, dy = (y - 9) * 3; const int g = dx + dy, q = dx - dy; if (g * g / 3 + q * q < 44) return mix(t->from, t->to, (y - 5) * 28); } // a grain of rice

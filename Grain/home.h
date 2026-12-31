@@ -20,7 +20,7 @@ int close();
 int remove(const char *name);
 int led(uint32_t color);
 int temperature();               // in tenths of a degree
-int button(int use);             // what the button does until the next prompt: 0 opens the menu, 1 menu, 2 show, 3 game, 4 editor
+int button(int use);             // what the button does until the next prompt: 0 opens the menu, 1 menu, 2 show, 3 game, 4 editor, 5 any program
 int theme(int n);                // -1 only asks which it is
 int brightness(int n);           // 10 to 255; -1 only asks
 constexpr int COUNTS = 8;
@@ -56,7 +56,7 @@ inline void serve(vm::Machine &m, uint32_t at) {
   else if (what == CLOSE) result = close();
   else if (what == LED) result = led(n);
   else if (what == TEMPERATURE) result = temperature();
-  else if (what == BUTTON && n >= 0 && n <= 4) result = button(n);
+  else if (what == BUTTON && n >= 0 && n <= 5) result = button(n);
   else if (what == THEME) result = theme(n);
   else if (what == BRIGHTNESS && n <= 255) result = brightness(n);
   else if (what == STATS && there) { uint32_t v[COUNTS]; stats(v); for (int i = 0; i < COUNTS * 4; ++i) m.poke(where + i, v[i / 4] >> i % 4 * 8); result = 0; }

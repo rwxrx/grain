@@ -56,20 +56,17 @@ void cardRead(int sector, uint32_t *to, bool squeezed) {
   if (squeezed ? !sd_read_part(0, (uint8_t *)to, sectorOf(sector), 8 - sector % 8, [](const uint8_t *first) { return Squeezer::sectors(*(const uint32_t *)first); }) : disk_read(0, (uint8_t *)to, sectorOf(sector), 8) != RES_OK) ++cardErrors;
   cardUs += micros() - t;
 }
-const uint8_t *direct(int page) {
-  if (page < KERNEL_PAGES) return (const uint8_t *)KERNEL + page * PAGE;
-  const int i = page - KERNEL_PAGES; return i < REST_PAGES && PLAIN_AT[i] != 255 ? (const uint8_t *)PLAIN + PLAIN_AT[i] * PAGE : nullptr;
-}
+const uint8_t *direct(int page) { return page < IMAGE_PAGES && PLAIN_AT[page] != 65535 ? (const uint8_t *)PLAIN + PLAIN_AT[page] * PAGE : nullptr; }
 const uint8_t *same(int page) { const int i = squeezer.image(page); return i < 0 ? nullptr : direct(i); }
 static tinfl_decompressor unpacker;
 bool original(int page, uint8_t *to) {
-  const int i = page - KERNEL_PAGES; if (i < 0 || i >= REST_PAGES || REST_AT[i] == REST_AT[i + 1]) return false;
-  size_t in = REST_AT[i + 1] - REST_AT[i], out = PAGE; tinfl_init(&unpacker);
-  if (tinfl_decompress(&unpacker, (const uint8_t *)REST + REST_AT[i], &in, to, to, &out, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) != TINFL_STATUS_DONE) ++cardErrors;
+  if (page >= IMAGE_PAGES || SMALL_AT[page] == SMALL_AT[page + 1]) return false;
+  size_t in = SMALL_AT[page + 1] - SMALL_AT[page], out = PAGE; tinfl_init(&unpacker);
+  if (tinfl_decompress(&unpacker, (const uint8_t *)SMALL + SMALL_AT[page], &in, to, to, &out, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) != TINFL_STATUS_DONE) ++cardErrors;
   return true;
 }
-void imagePage(int page, uint8_t *to) { if (const uint8_t *d = direct(page)) memcpy(to, d, PAGE); else original(page, to); }
-int sameAs(uint32_t h1, uint32_t h2) { for (int i = 0; i < REST_PAGES; ++i) if (PRINTS[i][0] == h1 && PRINTS[i][1] == h2) return KERNEL_PAGES + i; return -1; }
+void imagePage(int page, uint8_t *to) { if (const uint8_t *d = direct(page)) memcpy(to, d, PAGE); else if (!original(page, to)) memset(to, 0, PAGE); }
+int sameAs(uint32_t h1, uint32_t h2) { for (int i = 0; i < IMAGE_PAGES - KERNEL_PAGES; ++i) if (PRINTS[i][0] == h1 && PRINTS[i][1] == h2) return KERNEL_PAGES + i; return -1; }
 uint32_t micros32() { return micros(); }
 __attribute__((noinline)) void service(uint32_t at) { home::serve(machine, at); } // not inside run(), which has to be small
 }
@@ -188,9 +185,9 @@ static void openMenu() { // whatever is running is asked to leave first
   if (!prompt) type("q");
   waiting = "menu\n"; waitingSince = millis();
 }
-static void tap() { if (!buttonUse) openMenu(); else if (buttonUse == 1) type("j"); else if (buttonUse < 4) type(" "); }
+static void tap() { if (!buttonUse) openMenu(); else if (buttonUse == 1) type("\t"); else if (buttonUse == 5) type("\n"); else if (buttonUse < 4) type(" "); }
 static void nextTheme() { setTheme(theme + 1); prefs.putInt("theme", theme); }
-static void hold() { if (buttonUse == 1) type("\n"); else if (buttonUse == 3) type("q"); else if (buttonUse == 4) type("\x18"); else nextTheme(); }
+static void hold() { if (buttonUse == 1) type("\n"); else if (buttonUse == 3) type("q"); else if (buttonUse == 4) type("\x18"); else if (buttonUse == 5) type("\3"); else nextTheme(); }
 namespace home {
 int button(int use) { buttonUse = use; return 0; }
 int theme(int n) { if (n >= 0 && n < THEME_COUNT) { setTheme(n); prefs.putInt("theme", n); } return ::theme; }
@@ -271,7 +268,10 @@ void loop() {
   if (*desk.term.reply) { type(desk.term.reply); *desk.term.reply = 0; }
   button();
   const uint32_t t = millis();
-  if (t - lastText > 40) { lastText = t; if (t - lastBlink > 530) { lastBlink = t; desk.blink = !desk.blink; desk.term.dirty[desk.term.y][min(desk.term.x, Term::COLS - 1)] = true; } paintText(); }
+  if (t - lastText > (bootMs ? 40 : 120)) { // the messages at the start scroll by too fast to read anyway
+    lastText = t; if (t - lastBlink > 530) { lastBlink = t; desk.blink = !desk.blink; desk.term.dirty[desk.term.y][min(desk.term.x, Term::COLS - 1)] = true; }
+    paintText();
+  }
   if (t - lastMap > 250) { lastMap = t; paintMap(); }
   if (t - lastBar > 1000) paintBar();
   if (r == vm::Machine::ASLEEP) delay(1);

@@ -176,7 +176,7 @@ static int bright(const char *s) {
 
 // ---- the menu ----
 struct item { const char *name, *what; };
-static char *const *menu_env;
+static char *const *menu_env; static int by_letter; // in a long list, letters look for a name
 // Shows a list and returns which one was chosen, or -1 to go back. The last line always goes back, for the button.
 static int choose(const char *title, const struct item *it, int n, int on, const char *back) {
   keys_only(MENU);
@@ -188,19 +188,25 @@ static int choose(const char *title, const struct item *it, int n, int on, const
     if (top) text(COLS - 5, 2, "more", 8);
     if (top + 13 <= n) text(COLS - 5, 16, "more", 8);
     middle(17, "button: tap next, hold choose", 8); show();
-    const int k = get_key(-1);
+    const int k = get_key(-1); int jump = 0;
+    if (by_letter && k > ' ') for (int i = 1; i <= n && !jump; ++i) if (it[(on + i) % n].name[0] == k) { on = (on + i) % n; jump = 1; } // the next one that starts with it
+    if (jump) continue;
     if (k == DOWN || k == 'j' || k == SPACE || k == 9) on = on == n ? 0 : on + 1; else if (k == UP || k == 'k') on = on ? on - 1 : n;
     else if (k == ENTER || k == RIGHT || k == 'l') return on == n ? -1 : on; else if (k == LEFT || k == 'h' || k == BACK || k == 'q') return -1;
+    else if (k == PAGE_DOWN) on = on + 13 > n ? n : on + 13; else if (k == PAGE_UP) on = on < 13 ? 0 : on - 13;
   }
 }
 // Runs a program and comes back. With stay, what it printed is left on the screen until a key.
-static void run(const char *name, const char *arg, int stay) {
-  char path[32] = "/bin/"; memcpy(path + 5, name, len(name) + 1); const char *av[] = {name, arg, 0}; int st; end_show(); if (stay) board(BUTTON, 0, GAME);
+static void interrupted(int n) { (void)n; } // Ctrl-C is for the program, not for the menu
+static void run_with(const char *path, const char *const *av, int stay) {
+  int st; end_show(); if (stay) board(BUTTON, 0, PROGRAM);
   const long p = spawn(path, (char *const *)av, menu_env); if (p > 0) sys(WAIT4, p, (long)&st, 0, 0, 0);
-  if (stay) { put("\n"); ink(8); put("any key goes back\33[0m"); flush(); u32 raw[15]; memcpy(raw, tty, sizeof raw); raw[3] &= ~(1u | 2u | 8u); sys(IOCTL, 0, 0x5402, (long)raw, 0, 0); board(BUTTON, 0, SHOW); key(-1); sys(IOCTL, 0, 0x5402, (long)tty, 0, 0); }
+  if (stay) { put("\33[0m\33[?25h\n"); ink(8); put("any key goes back\33[0m"); flush(); u32 raw[15]; memcpy(raw, tty, sizeof raw); raw[3] &= ~(1u | 2u | 8u); sys(IOCTL, 0, 0x5402, (long)raw, 0, 0); board(BUTTON, 0, SHOW); key(-1); }
+  sys(IOCTL, 0, 0x5402, (long)tty, 0, 0); // it may have been stopped before it could do this
   begin_show();
 }
-static void shell(const char *what) { const char *av[] = {"sh", "-c", what, 0}; int st; end_show(); board(BUTTON, 0, GAME); const long p = spawn("/bin/sh", (char *const *)av, menu_env); if (p > 0) sys(WAIT4, p, (long)&st, 0, 0, 0); begin_show(); }
+static void run(const char *name, const char *arg, int stay) { char path[32] = "/bin/"; memcpy(path + 5, name, len(name) + 1); const char *av[] = {name, arg, 0}; run_with(path, av, stay); }
+static void shell(const char *what, int stay) { const char *av[] = {"sh", "-c", what, 0}; run_with("/bin/sh", av, stay); }
 static void list(const char *title, const struct item *it, int n) { for (int on = 0; (on = choose(title, it, n, on, "back")) >= 0;) run(it[on].name, 0, 0); }
 #define COUNT(a) ((int)(sizeof a / sizeof *a))
 static void menu_games(void) {
@@ -234,6 +240,47 @@ static void menu_files(void) {
     else { char path[] = "/root/note-01.txt"; for (int i = 1; i < 100; ++i) { path[11] = '0' + i / 10; path[12] = '0' + i % 10; const long t = sys(OPENAT, -100, (long)path, 0, 0, 0); if (t < 0) break; sys(CLOSE, t, 0, 0, 0, 0); } run("edit", path, 0); }
   }
 }
+// Every program Linux has, by name. /etc/programs says what they are; a * there means that it fills the screen.
+enum { MOST = 250, NAMES = 16384 };
+static void menu_program(const struct item *p) {
+  static const struct item it[] = {{"run", "as it is"}, {"add words", "like a file name, then run"}};
+  char line[128]; const int full = p->what[-1] == '*';
+  for (int on = 0; (on = choose(p->name, it, 2, on, "back")) >= 0;) {
+    if (on == 0) { shell(p->name, !full); continue; }
+    const int n = len(p->name); memcpy(line, p->name, n); line[n] = ' ';
+    end_show(); board(BUTTON, 0, PROGRAM); put("Type the rest, then Enter.\n\n"); ink(12); put(p->name); put("\33[0m "); flush();
+    const long got = sys(READ, 0, (long)(line + n + 1), sizeof line - n - 2, 0, 0); line[n + 1 + (got > 0 ? got : 0)] = 0; put("\33[?25l"); flush();
+    if (got > 0) shell(line, !full); else begin_show();
+  }
+}
+static void menu_programs(void) {
+  static const char *const from[] = {"/bin", "/sbin", "/usr/bin", "/usr/sbin"};
+  char *const m = (char *)sys6(MMAP, 0, NAMES + 8192, 3, 0x22, -1, 0); if ((u32)m > 0xfffff000u) return;
+  struct item *const it = (struct item *)m, *const part = it + MOST; char *text_ = m + 4096, *const end = m + NAMES; int n = 0;
+  // what they are: a name, a tab, and the rest of the line
+  char *const about = text_; { const long f = sys(OPENAT, -100, (long)"/etc/programs", 0, 0, 0); long got; while (f >= 0 && (got = sys(READ, f, (long)text_, end - text_ - 4096, 0, 0)) > 0) text_ += got; if (f >= 0) sys(CLOSE, f, 0, 0, 0, 0); *text_++ = 0; }
+  char *const about_end = text_;
+  for (char *q = about; q < about_end; ++q) if (*q == '\n' || *q == '\t') *q = 0;
+  for (int d = 0; d < 4; ++d) {
+    const long f = sys(OPENAT, -100, (long)from[d], 0200000, 0, 0); u8 *const e = shared; long got;
+    while (f >= 0 && (got = sys(GETDENTS, f, (long)e, 2048, 0, 0)) > 0) for (long o = 0; o < got; o += e[o + 16] | e[o + 17] << 8) {
+      const char *s = (char *)e + o + 19; const int l = len(s) + 1; if (*s == '.' || same(s, "init") || same(s, "rice") || n >= MOST || l > 60 || text_ + l + 1 > end) continue;
+      *text_++ = 0; memcpy(text_, s, l); it[n].name = text_; it[n].what = text_ + l - 1; text_ += l; // nothing, if it is not in the list
+      for (char *q = about; q < about_end;) { char *const w = q + len(q) + 1; if (w >= about_end) break; if (same(q, s)) { it[n].what = *w == '*' ? w + 1 : w; break; } q = w + len(w) + 1; }
+      ++n; }
+    if (f >= 0) sys(CLOSE, f, 0, 0, 0, 0);
+  }
+  for (int i = 1; i < n; ++i) for (int j = i; j; --j) { const u8 *a = (const u8 *)it[j - 1].name, *b = (const u8 *)it[j].name; while (*a && *a == *b) ++a, ++b; if (*a <= *b) break; const struct item t = it[j]; it[j] = it[j - 1]; it[j - 1] = t; }
+  // First all of them, then a dozen at a time, so that the button gets there too
+  char *w = m + NAMES; int parts = 1; static char title[] = "000 programs"; title[0] = '0' + n / 100; title[1] = '0' + n / 10 % 10; title[2] = '0' + n % 10; const char *const head_ = title + (n < 100);
+  part[0].name = "all of them"; part[0].what = "PgDn, or a letter, to jump";
+  for (int i = 0; i < n; i += 12) { const char *const l = it[i + 11 < n ? i + 11 : n - 1].name; part[parts].name = it[i].name; part[parts++].what = w; memcpy(w, "to ", 3); memcpy(w + 3, l, len(l) + 1); w += len(l) + 4; }
+  for (int on = 0; (on = choose(head_, part, parts, on, "back")) >= 0;) {
+    const struct item *const a = on ? it + (on - 1) * 12 : it; const int k = !on ? n : n - (on - 1) * 12 < 12 ? n - (on - 1) * 12 : 12;
+    for (int o = 0;;) { by_letter = 1; o = choose(on ? "programs" : head_, a, k, o, "back"); by_letter = 0; if (o < 0) break; menu_program(a + o); }
+  }
+  sys(MUNMAP, (long)m, NAMES + 8192, 0, 0, 0);
+}
 static void menu_tools(void) {
   static const struct item it[] = {{"calc", "sums"}, {"timer", "counts down"}, {"stopwatch", "counts up"}, {"dice", "six sides"}, {"stats", "the board, right now"}}, t[] = {{"1", "minute"}, {"3", "minutes, an egg"}, {"5", "minutes, tea"}, {"10", "minutes"}, {"25", "minutes, some work"}, {"60", "minutes"}};
   for (int on = 0; (on = choose("tools", it, COUNT(it), on, "back")) >= 0;) {
@@ -252,17 +299,18 @@ static void menu_looks(void) {
 static void menu_system(void) {
   static const struct item it[] = {{"about", "this system"}, {"commands", "what you can type"}, {"programs", "what is running"}, {"card", "files kept there"}, {"space", "how full it is"}, {"messages", "from Linux"}, {"restart", "start again"}}, sure[] = {{"no", "stay"}, {"yes", "restart, losing what is not saved"}};
   for (int on = 0; (on = choose("system", it, COUNT(it), on, "back")) >= 0;) {
-    if (on == 0) run("fetch", 0, 1); else if (on == 1) run("commands", 0, 1); else if (on == 2) shell("top"); else if (on == 3) run("card", 0, 1); else if (on == 4) run("sh", "/etc/space", 1);
-    else if (on == 5) { shell("dmesg > /tmp/messages"); run("view", "/tmp/messages", 0); }
+    if (on == 0) run("fetch", 0, 1); else if (on == 1) run("commands", 0, 1); else if (on == 2) shell("top", 0); else if (on == 3) run("card", 0, 1); else if (on == 4) run("sh", "/etc/space", 1);
+    else if (on == 5) { shell("dmesg > /tmp/messages", 0); run("view", "/tmp/messages", 0); }
     else if (choose("restart Linux?", sure, 2, 0, "back") == 1) { end_show(); sys(REBOOT, 0xfee1dead, 672274793, 0x01234567, 0, 0); }
   }
 }
 static void menu(char *const *env) {
-  static const struct item it[] = {{"shows", "to look at"}, {"games", "to play"}, {"files", "notes and scripts"}, {"tools", "sums, timers, dice"}, {"looks", "theme, brightness, light"}, {"system", "what goes on inside"}},
+  static const struct item it[] = {{"shows", "to look at"}, {"games", "to play"}, {"files", "notes and scripts"}, {"tools", "sums, timers, dice"}, {"looks", "theme, brightness, light"}, {"system", "what goes on inside"}, {"programs", "every one there is"}},
     shows[] = {{"donut", "it spins"}, {"blood", "drips and splashes"}, {"rain", "digital"}, {"fire", "warm"}, {"stars", "going past"}, {"pipes", "everywhere"}, {"life", "Conway's game"}, {"clock", "time since boot"}};
+  static const struct { void (*what)(int); u32 how, mask[2]; } catch = {interrupted, 0x10000000, {0, 0}}; sys(SIGACTION, 2, (long)&catch, 0, 8, 0);
   menu_env = env; begin_show();
   for (int on = 0; (on = choose("grain", it, COUNT(it), on, "command line")) >= 0;) {
-    if (on == 0) list("shows", shows, COUNT(shows)); else if (on == 1) menu_games(); else if (on == 2) menu_files(); else if (on == 3) menu_tools(); else if (on == 4) menu_looks(); else menu_system();
+    if (on == 0) list("shows", shows, COUNT(shows)); else if (on == 1) menu_games(); else if (on == 2) menu_files(); else if (on == 3) menu_tools(); else if (on == 4) menu_looks(); else if (on == 5) menu_system(); else menu_programs();
   }
   end_show();
 }

@@ -52,6 +52,8 @@ public:
     cpu.pc = BASE; cpu.r[11] = BASE + deviceTree; cpu.mode = 3; last = micros32();
   }
 
+  // Forgets which pages are read straight from flash, so that touched says which are used from now on.
+  void look() { for (int p = 0; p < (int)PAGES; ++p) if (!(state[p] & PRESENT)) rd[p] = nullptr, touched[p] = 0; code = nullptr; }
   uint8_t peek(uint32_t o) { return *readable(o); }
   void poke(uint32_t o, uint8_t v) { *writable(o) = v; }
 

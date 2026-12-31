@@ -15,7 +15,7 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f) {
   asm volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a2), "r"(a3), "r"(a4), "r"(a5), "r"(a7) : "memory");
   return a0;
 }
-enum { GETCWD = 17, DUP3 = 24, IOCTL = 29, MOUNT = 40, CHDIR = 49, OPENAT = 56, CLOSE = 57, GETDENTS = 61, READ = 63, WRITE = 64, EXIT = 93, REBOOT = 142, SETSID = 157, UNAME = 160, SETHOST = 161, SYSINFO = 179, UNLINKAT = 35, EXECVE = 221, MMAP = 222, WAIT4 = 260, CLOCK64 = 403, SLEEP64 = 407, POLL64 = 414 };
+enum { SIGACTION = 134, GETCWD = 17, DUP3 = 24, IOCTL = 29, MOUNT = 40, CHDIR = 49, OPENAT = 56, CLOSE = 57, GETDENTS = 61, READ = 63, WRITE = 64, EXIT = 93, REBOOT = 142, SETSID = 157, UNAME = 160, SETHOST = 161, SYSINFO = 179, UNLINKAT = 35, MUNMAP = 215, EXECVE = 221, MMAP = 222, WAIT4 = 260, CLOCK64 = 403, SLEEP64 = 407, POLL64 = 414 };
 
 // Starts another program. There is no memory protection, so the child borrows our memory until it execs.
 long spawn(const char *path, char *const *argv, char *const *envp);
@@ -57,7 +57,7 @@ static u8 shared[5888] __attribute__((aligned(8))); // room that each program us
 static u32 rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 
 // Waits up to so many ms (-1: for as long as it takes) and returns a key: a character, or one of these.
-enum { UP = 1, DOWN, LEFT, RIGHT, ENTER = 10, BACK = 27, SPACE = 32 };
+enum { UP = 1, DOWN, LEFT, RIGHT, PAGE_UP, PAGE_DOWN, ENTER = 10, BACK = 27, SPACE = 32 };
 static char typed[32]; static int typedAt, typedEnd;
 static int more_keys(int ms) {
   if (typedAt < typedEnd) return 1;
@@ -72,11 +72,12 @@ static int get_key(int ms) {
   if (!more_keys(30)) return BACK;
   c = typed[typedAt++]; if (c != '[' && c != 'O') return BACK;
   do { if (!more_keys(30)) return BACK; c = typed[typedAt++]; } while (c < 64);
+  if (c == '~') { const char n = typed[typedAt - 2]; return n == '5' ? PAGE_UP : n == '6' ? PAGE_DOWN : '?'; }
   return c >= 'A' && c <= 'D' ? c == 'A' ? UP : c == 'B' ? DOWN : c == 'C' ? RIGHT : LEFT : '?';
 }
 static int key(int ms) { if (!get_key(ms)) return 0; typedAt = typedEnd = 0; return 1; } // any key leaves a show
 static u32 tty[15]; static u8 was[ROWS][COLS][2], want[ROWS][COLS][2];
-enum { MENU = 1, SHOW, GAME, EDITOR }; // what the board's button is used for
+enum { MENU = 1, SHOW, GAME, EDITOR, PROGRAM }; // what the board's button is used for
 static void begin_show(void) {
   sys(IOCTL, 0, 0x5401, (long)tty, 0, 0); u32 raw[15]; memcpy(raw, tty, sizeof raw);
   raw[3] &= ~(2u | 8u); // no line editing, no echo; Ctrl-C still works
