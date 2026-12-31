@@ -72,6 +72,9 @@ The v1.1.0 figures come from a copy built by hand before the release, which is t
 `grain.bin` was built by GitHub from the same code (2,319,824 bytes, SHA-256 starts with `7c4929c22cf292ed`). On the
 same board it started in 21.5 s.
 
+The v1.2.0 figures also come from a copy built by hand. The released `grain.bin` was built by GitHub from the same code
+(2,588,208 bytes, SHA-256 starts with `1315261578777226`). On the same board it started in 9.0 s.
+
 All of them start from the same Linux 6.8.0-rc1 file, which v1.2.0 then changes in four small places
 (`guest/build.py`). They use esp32 core 4.0.0 and M5GFX 0.3.2.
 
