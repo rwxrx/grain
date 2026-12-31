@@ -1,0 +1,128 @@
+2048	*slide the numbers
+[	compares, for scripts
+[[	compares, for scripts
+arch	kind of computer
+ascii	table of characters
+base64	file as plain letters
+basename	name without the folder
+blocks	*a game: fill the rows
+bright	screen brightness
+busybox	most programs, in one
+calc	sums
+card	files kept on the card
+cat	print a file
+chgrp	change a file's group
+chmod	change who may use a file
+chown	change a file's owner
+chroot	run inside a folder
+cksum	checksum of a file
+clock	*time since boot
+commands	what Grain adds
+cp	copy a file
+crc32	checksum of a file
+cut	take columns from text
+date	the date and time
+dd	copy piece by piece
+df	how full the disks are
+dice	six sides, or more
+dirname	folder without the name
+dmesg	messages from Linux
+donut	*it spins
+du	size of files and folders
+echo	print some words
+edit	*write or change a file
+env	settings for programs
+expr	sums, for scripts
+factor	split into prime numbers
+false	fails, for scripts
+fetch	about this system
+fire	*warm
+free	memory in use
+getty	asks for a login
+grep	find text in files
+head	first lines of a file
+hop	*a one-button game
+hostid	a number for this system
+hostname	name of this system
+hush	the command line
+id	who you are, in numbers
+kill	stop a program by number
+killall	stop programs by name
+led	light on the board
+life	*Conway's game
+link	second name for a file
+linux32	run as a 32-bit computer
+ln	second name for a file
+login	log in
+ls	list files
+lsof	which files are open
+md5sum	fingerprint of a file
+menu	*this menu
+mesg	allow messages to you
+mkdir	make a folder
+mkfifo	make a pipe with a name
+mknod	make a device file
+more	read page by page
+mount	attach a disk
+mv	move or rename a file
+nice	run with less hurry
+nohup	keep running after logout
+nproc	number of processors
+od	file as numbers
+paste	join files side by side
+pipes	*everywhere
+pkill	stop programs by name
+poweroff	stop Linux
+printenv	settings for programs
+ps	running programs
+pwd	folder you are in
+rain	*digital
+readlink	where a link points
+realpath	full name of a file
+reboot	start Linux again
+reset	put the screen right
+rm	delete a file
+rmdir	delete an empty folder
+save	copy files to the card
+sed	change text on its way by
+seq	count
+sh	the command line
+sha1sum	fingerprint of a file
+sleep	wait some seconds
+snake	*a game: eat and grow
+sort	sort lines
+stars	*going past
+stats	*the board, right now
+stopwatch	*counts up
+sync	write out what is waiting
+tail	last lines of a file
+tee	to a file and the screen
+temp	temperature of the chip
+test	compares, for scripts
+theme	colors and wallpaper
+timer	*counts down
+top	*busiest programs
+touch	make an empty file
+tree	folders, drawn as a tree
+true	succeeds, for scripts
+truncate	set a file's size
+ts	put the time on each line
+tsort	sort by what comes first
+tty	name of this terminal
+umount	detach a disk
+uname	about Linux
+uniq	drop repeated lines
+unlink	delete a file
+unzip	unpack a zip file
+uptime	time since boot
+usleep	wait a moment
+view	*read page by page
+w	who is logged in
+watch	*repeat a program
+wc	count lines and words
+who	who is logged in
+whoami	who you are
+xargs	use lines as arguments
+xxd	file as numbers
+yes	says y until stopped
+zcat	print a packed file

@@ -27,6 +27,7 @@ void output(char c);                       // Linux printed this
 int input();                               // the next key, or -1
 bool inputReady();
 uint32_t micros32();
+void service(uint32_t at);                 // a program asks for something Linux does not know about: see Grain/home.h
 
 struct Cpu {
   uint32_t r[32], pc, mstatus, cycle, cycleh, mscratch, mtvec, mie, mip, mepc, mtval, mcause;
@@ -51,6 +52,8 @@ public:
     cpu.pc = BASE; cpu.r[11] = BASE + deviceTree; cpu.mode = 3; last = micros32();
   }
 
+  // Forgets which pages are read straight from flash, so that touched says which are used from now on.
+  void look() { for (int p = 0; p < (int)PAGES; ++p) if (!(state[p] & PRESENT)) rd[p] = nullptr, touched[p] = 0; code = nullptr; }
   uint8_t peek(uint32_t o) { return *readable(o); }
   void poke(uint32_t o, uint8_t v) { *writable(o) = v; }
 
@@ -278,6 +281,7 @@ slowStore: { const uint32_t b = VM_RS2;
     if (o < RAM - 3) save(o, b, 1 << (ir >> 12 & 3));
     else if (where >= 0x10000000 && where < 0x12000000) {
       if (where == 0x10000000) output((char)b);
+      else if (where == 0x10002000) service(b - BASE);
       else if (where == 0x11004000) cpu.alarm = (cpu.alarm & ~0xffffffffull) | b;
       else if (where == 0x11004004) cpu.alarm = (cpu.alarm & 0xffffffffull) | (uint64_t)b << 32;
       else if (where == 0x11100000) { result = b == 0x7777 ? RESTART : POWER_OFF; pc = VM_PC + 4; VM_COUNT; goto out; }

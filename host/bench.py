@@ -29,7 +29,7 @@ row('Start to prompt', [r['boot_ms'] / 1000 for r in runs], 's')
 row('Waiting for the SD card', [r['card_ms'] / 1000 for r in runs], 's')
 row('Trips to the SD card', [r['reads'] + r['writes'] for r in runs], ' ')
 row('Card errors', [r['errors'] for r in runs], ' ')
-for command in 'menu', 'ls /bin':
+for command in 'commands', 'ls /bin':
     took = []
     for _ in range(5):
         time.sleep(.4); board.reset_input_buffer(); began = time.time(); board.write(command.encode() + b'\n'); until(PROMPT, 20); took.append(time.time() - began)
