@@ -33,7 +33,13 @@ pub fn blood_pack(w: [u32], mut to: [u32]) -> u32 {
         let v: u32 = w[i.to_u64()]
         i = i + 1
         if v == 0 {
-            add(mut to, mut o, mut bits, mut n, 0, 2)
+            // About half of memory is zeros, in runs: up to 16 go at once.
+            let c: u32 = 2
+            while c < 32 && i < 1024 && w[i.to_u64()] == 0 {
+                c = c + 2
+                i = i + 1
+            }
+            add(mut to, mut o, mut bits, mut n, 0, c)
         } else {
             let s: u32 = slot(v) & 15
             let was: u32 = seen[s.to_u64()]
@@ -87,6 +93,15 @@ pub fn blood_unpack(from: [u32], mut w: [u32]) -> u32 {
     let at: u32 = 0
     let i: u32 = 0
     while i < 1024 {
+        // Every kind takes an even number of bits, so if all those in hand are 0, each pair is a zero.
+        if bits == 0 {
+            while n >= 2 && i < 1024 {
+                w[i.to_u64()] = 0
+                i = i + 1
+                n = n - 2
+            }
+            if i >= 1024 { break }
+        }
         let k: u32 = take(from, len, mut at, mut bits, mut n, 2)
         let v: u32 = 0
         if k == 1 {

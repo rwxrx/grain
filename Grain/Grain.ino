@@ -74,6 +74,8 @@ uint32_t micros32() { return micros(); }
 
 extern "C" void blood_oops(int, int) __asm__("__blood_trap_assertion_failed_id"); // Blood calls this if it is given nonsense
 extern "C" void blood_oops(int, int) { abort(); }
+extern "C" void blood_bounds() __asm__("__blood_trap_bounds_check_id"); // or if it would read outside a page
+extern "C" void blood_bounds() { abort(); }
 
 // ---- typing and printing ----------------------------------------------------------------------
 static char keys[256]; static uint8_t keyIn, keyOut; static uint32_t lastPrint; static bool prompt;
