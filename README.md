@@ -65,7 +65,7 @@ Files you make inside Linux are gone when it restarts.
 Linux's memory does not fit in the chip, so Grain keeps most of it on the SD card. v1.0.0 spent half of its start
 waiting for that card. v1.1.0 squeezes memory to keep more of it in the chip, and starts about 7 seconds sooner.
 
-v1.2.0, which is not released yet, starts in about 9 seconds, less than half the time of v1.1.0:
+v1.2.0 starts in about 9 seconds, less than half the time of v1.1.0:
 
 - **The engine is faster.** The part that imitates a RISC-V chip was reorganized, and copying memory is now done by
   the real chip in one go.

@@ -62,7 +62,7 @@ v1.0.0 spent half of its start waiting for it. v1.1.0 avoids the card in three w
 ## Builds
 | | v1.0.0 | v1.1.0 | v1.2.0 | v1.1.0 with Blood squeezer |
 |---|---|---|---|---|
-| Status | [released](../../../releases/tag/v1.0.0) | [released](../../../releases/tag/v1.1.0) | not released yet | only for the language test |
+| Status | [released](../../../releases/tag/v1.0.0) | [released](../../../releases/tag/v1.1.0) | [released](../../../releases/tag/v1.2.0) | only for the language test |
 | Source | commit `5f324cd` | v1.0.0 and the changes above | v1.1.0 and the changes above | v1.1.0, squeezer in Blood 0.0.26 |
 | Built | by GitHub | by hand | by hand | by hand |
 | `grain.bin` | 2,315,120 bytes | 2,319,872 bytes | 2,588,272 bytes | 2,319,760 bytes |
