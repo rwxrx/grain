@@ -9,7 +9,7 @@ For no good reason.
 
 <img src="docs/grain.gif" width="640" alt="Grain running: system info with a small penguin, then a spinning donut, digital rain and the game of life, changing themes along the way">
 
-[`blood`](#blood) · [Files](#files) · [Install](#install) · [Use](#use) · [Speed](#speed) · [How it works](#how-it-works) · [Build](#build)
+[`blood`](#blood) · [Menu](#menu) · [Files](#files) · [Install](#install) · [Use](#use) · [Speed](#speed) · [How it works](#how-it-works) · [Build](#build)
 
 </div>
 
@@ -37,9 +37,30 @@ It is written in [Blood](https://github.com/anomalyco/blood), a new programming 
 a second on the board. The code is in `blood/liquid/liquid.blood`. A little C in `guest/rice.c` starts it and stops it
 when you press a key.
 
-Two more parts are in Blood: the text editor ([Files](#files)), and `blood/squeeze.blood`, which keeps Linux's
+Three more parts are in Blood: the games ([Menu](#menu)), the text editor ([Files](#files)), and `blood/squeeze.blood`, which keeps Linux's
 memory off the slow SD card ([Speed](#speed)). The rest is C++ and C, as on [the main branch](../../tree/main). This
-branch is an experiment, and has things that `main` and the releases do not: files that last, `edit`, `led` and `temp`.
+branch is an experiment, and has things that `main` and the releases do not: the menu, the games, files that last, and the tools.
+
+## Menu
+Tap the BOOT button, or type `menu`. The board's one button is enough for all of it: tap for the next line, hold to
+choose. The last line always goes back. On a keyboard, use the arrows, Enter and Q.
+
+![The menu, snake, 2048, blocks, the fire and the stats page, each in a theme](docs/menu.png)
+
+| | |
+|---|---|
+| **Shows** | `donut`, `blood`, `rain`, `fire`, `stars`, `pipes`, `life`, `clock` |
+| **Games** | `snake`, `hop`, `2048`, `blocks` |
+| **Files** | Write a note, or read, edit, run, keep or delete a file |
+| **Tools** | `calc`, `timer`, `stopwatch`, `dice`, and `stats` for what the board is doing right now |
+| **Looks** | Theme, screen brightness, and the color of the light |
+| **System** | What is running, how much memory is in use, Linux's messages, restart |
+
+All of these can be typed too: `snake`, `calc 12.5*3`, `timer 5` (minutes), `theme nord`, `bright 50`, `view notes.txt`.
+`commands` prints the list.
+
+`hop` is made for one button. In `snake` a tap turns right, and in `blocks` it drops the piece. `2048` needs a keyboard. Holding the
+button leaves a game. Best scores are kept on the card.
 
 ## Files
 Grain has a folder on the SD card, `/linux/home`. When Linux starts, the files in it are copied to `/root`, which is
@@ -58,9 +79,9 @@ Anything you have not saved is gone when Grain restarts. Folders are not copied,
 `edit` opens files up to 64 KB.
 
 ## Themes
-Tokyo Night, Catppuccin, Gruvbox, Nord and Rice Paddy. Hold the button for the next one.
+Tokyo Night, Catppuccin, Gruvbox, Nord and Rice Paddy. Hold the button for the next one, or pick one in the menu.
 
-![Four of the themes, with the menu and the donut](docs/desktop.png)
+![Four of the themes, with the list of commands and the donut](docs/desktop.png)
 
 ## Install
 You need the board and an SD card (FAT32). This branch has no downloads, so build the files first
@@ -76,10 +97,10 @@ it happens every time you open Grain from M5Launcher, your card can only be star
 gets power. [launcher/](launcher/) explains it and has a fix for M5Launcher.
 
 ## Use
-- **Tap BOOT** for the next program: donut, blood, rain, life, clock, system info.
-- **Hold BOOT** for the next theme.
-- **Type** from a computer over USB, with any serial terminal. `menu` lists the programs. Ctrl-N is a
-  tap, and Ctrl-T changes the theme.
+- **Tap BOOT** for the [menu](#menu). In a show, a tap leaves it.
+- **Hold BOOT** to choose in the menu, or to leave a game or the editor. Anywhere else, it changes the theme.
+- **Type** from a computer over USB, with any serial terminal. Ctrl-N is a tap, Ctrl-B is holding the button, and
+  Ctrl-T changes the theme.
 - **`led red`** sets the light on the board, and **`temp`** reads the temperature inside the chip.
 
 The two dots at the top right are the SD card: green for reading, red for writing. The box below them
@@ -91,13 +112,13 @@ Grain keeps its memory in `/linux/grain.swp` on the card (12 MB) and your files 
 ## Speed
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.3. SD card reads and writes while starting: 3589, 1581 and 797. Opening the menu: 2.1 seconds, 1.3 and 0.5.">
+  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.4. SD card reads and writes while starting: 3589, 1581 and 823. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
 </picture>
 
 Linux's memory does not fit in the chip, so Grain keeps most of it on the SD card. v1.0.0 spent half of its start
 waiting for that card. v1.1.0 squeezes memory to keep more of it in the chip, and starts about 7 seconds sooner.
 
-This branch starts in 9.3 seconds. Most of that comes from the C++ and from Linux doing less, not from Blood:
+This branch starts in 9.4 seconds. Most of that comes from the C++ and from Linux doing less, not from Blood:
 
 - **The engine is faster.** The part that imitates a RISC-V chip was reorganized, and copying memory is now done by
   the real chip in one go.
@@ -138,10 +159,10 @@ This branch uses the Blood squeezer. `main` and the releases use the C++ one.
 - `Grain/desk.h` draws the desktop. The chip has no room for a copy of the picture, so every piece is
   worked out again whenever it changes.
 - `guest/rice.c` is the first program Linux starts, and also the donut, the rain and the rest. It is
-  35 KB in all, with `blood` and `edit`.
-- `Grain/home.h` is how programs inside Linux reach the card's folder, the light and the temperature.
+  63 KB in all, with everything in Blood. The menu, the games' controls and the tools are in `guest/more.h`.
+- `Grain/home.h` is how programs inside Linux reach the card's folder, the screen, the button and the light.
 - `guest/build.py` makes Linux's first disk, and changes four small parts of Linux to make it faster.
-- `Grain/blood.S`, `guest/liquid.S` and `guest/edit.S` are made from the Blood code, so building Grain does not need Blood.
+- `Grain/blood.S`, `guest/liquid.S`, `guest/edit.S` and `guest/play.S` are made from the Blood code, so building Grain does not need Blood.
 
 ## Build
     linux/build.sh /some/work/folder   # Linux itself, about an hour, once
@@ -149,6 +170,7 @@ This branch uses the Blood squeezer. `main` and the releases use the C++ one.
     blood/to_chip.sh                   # only after changing the squeezer: needs Blood 0.0.28 and LLVM 23
     blood/liquid/to_guest.sh           # only after changing `blood`: the same
     blood/edit/to_guest.sh             # only after changing `edit`: the same
+    blood/play/to_guest.sh             # only after changing the games: the same
     test/run.sh                        # starts Linux in the same engine on your computer
 
 The GIF at the top is made by `host/film.cpp`.
@@ -157,7 +179,8 @@ The GIF at the top is made by `host/film.cpp`.
 Grain is a toy, and more toys are welcome. Good first things to make:
 
 - **A theme.** One line of colors in `Grain/desk.h`.
-- **A program for the round.** The donut and the rain are short functions in `guest/rice.c`.
+- **A show.** The donut and the rain are short functions in `guest/rice.c`, and the menu's list is in `guest/more.h`.
+- **A game.** The four games are in `blood/play/play.blood`.
 - **Another board.** The screen, card and button pins are all in `Grain/Grain.ino`.
 
 If it does not start on your board or with your card, please open an issue and say which ones you have.

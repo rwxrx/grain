@@ -10,7 +10,7 @@ Three builds of Grain, timed on the same board with the same SD card on 30 Decem
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="speed-dark.svg">
-  <img src="speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.3. SD card reads and writes while starting: 3589, 1581 and 797. Opening the menu: 2.1 seconds, 1.3 and 0.5.">
+  <img src="speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.4. SD card reads and writes while starting: 3589, 1581 and 823. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
 </picture>
 
 ## Results
@@ -18,21 +18,25 @@ Averages, with each run in brackets. Lower is better.
 
 | | v1.0.0 | v1.1.0 | Blood branch |
 |---|---|---|---|
-| Start to prompt | **29.0 s** (29.17, 28.81, 28.89) | **21.6 s** (21.83, 21.48, 21.57) | **9.3 s** (9.36, 9.13, 9.27) |
-| Waiting for the SD card | **15.0 s** (15.25, 15.00, 14.80) | **6.8 s** (6.87, 6.80, 6.74) | **1.9 s** (1.93, 1.88, 1.90) |
-| SD card reads and writes | **3589** (3672, 3568, 3528) | **1581** (1593, 1579, 1570) | **797** (812, 786, 793) |
-| `menu` | **2.1 s** (2.31, 2.13, 2.03, 2.17, 2.02) | **1.3 s** (1.40, 1.34, 1.26, 1.30, 1.28) | **0.5 s** (0.57, 0.49, 0.57, 0.59, 0.49) |
-| `ls /bin` | **7.2 s** (7.06, 7.20, 7.08, 7.13, 7.33) | **6.5 s** (6.50, 6.42, 6.40, 6.52, 6.66) | **1.4 s** (1.32, 1.40, 1.34, 1.36, 1.40) |
+| Start to prompt | **29.0 s** (29.17, 28.81, 28.89) | **21.6 s** (21.83, 21.48, 21.57) | **9.4 s** (9.48, 9.64, 9.19) |
+| Waiting for the SD card | **15.0 s** (15.25, 15.00, 14.80) | **6.8 s** (6.87, 6.80, 6.74) | **1.9 s** (1.92, 2.00, 1.87) |
+| SD card reads and writes | **3589** (3672, 3568, 3528) | **1581** (1593, 1579, 1570) | **823** (811, 837, 822) |
+| List of commands | **2.1 s** (2.31, 2.13, 2.03, 2.17, 2.02) | **1.3 s** (1.40, 1.34, 1.26, 1.30, 1.28) | **0.6 s** (0.59, 0.61, 0.57, 0.59, 0.63) |
+| `ls /bin` | **7.2 s** (7.06, 7.20, 7.08, 7.13, 7.33) | **6.5 s** (6.50, 6.42, 6.40, 6.52, 6.66) | **1.7 s** (1.72, 1.62, 1.60, 1.68, 1.68) |
 
 - **Start to prompt** runs from Grain opening to Linux being ready for a command. The two rows below it cover the
   same period.
-- **`menu`** prints a short list, and **`ls /bin`** lists every program. Both are timed over USB, from pressing Enter
+- **List of commands** is `menu` in v1.0.0 and v1.1.0, and `commands` in the Blood branch, where `menu` now opens
+  something to pick from. **`ls /bin`** lists every program, and the Blood branch has more of them. Both are timed over USB, from pressing Enter
   to the next prompt.
 
 v1.1.0 starts about 7 seconds sooner than v1.0.0, because it spends 8 seconds less waiting for the card and about
 1 second more on squeezing and other work. The Blood branch saves another 12 seconds: about 5 of them from the card,
 and the rest from a faster engine and less work for Linux. `main` has them too, in C++, and
 starts in 8.9 seconds.
+
+Before the menu and the games were added, the Blood branch started in 9.3 s with 797 trips to the card (commit
+`ca5d980`).
 
 The table does not compare the two languages, because much more than the language changed. The next part does.
 
@@ -68,10 +72,10 @@ v1.0.0 spent half of its start waiting for it. v1.1.0 avoids the card in three w
 | | v1.0.0 | v1.1.0 | v1.1.0 with Blood squeezer | Blood branch |
 |---|---|---|---|---|
 | Status | [released](../../../releases/tag/v1.0.0) | [released](../../../releases/tag/v1.1.0) | only for the language test | experiment, on this branch |
-| Source | commit `5f324cd` | v1.0.0 and the changes above | v1.1.0, squeezer in Blood 0.0.26 | commit `ca5d980` |
+| Source | commit `5f324cd` | v1.0.0 and the changes above | v1.1.0, squeezer in Blood 0.0.26 | commit `43a22a6` |
 | Built | by GitHub | by hand | by hand | by hand |
-| `grain.bin` | 2,315,120 bytes | 2,319,872 bytes | 2,319,760 bytes | 2,603,376 bytes |
-| SHA-256 starts with | `2942402252bb7ba5` | `b6a0efeda625942f` | `fef44e0afc250682` | `6c2e847ec56a552b` |
+| `grain.bin` | 2,315,120 bytes | 2,319,872 bytes | 2,319,760 bytes | 2,612,192 bytes |
+| SHA-256 starts with | `2942402252bb7ba5` | `b6a0efeda625942f` | `fef44e0afc250682` | `17bb728a35ff5578` |
 
 The v1.1.0 figures come from a copy built by hand before the release, which is the one in this table. The released
 `grain.bin` was built by GitHub from the same code (2,319,824 bytes, SHA-256 starts with `7c4929c22cf292ed`). On the
