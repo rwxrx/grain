@@ -39,8 +39,7 @@ when you press a key.
 
 Two more parts are in Blood: the text editor ([Files](#files)), and `blood/squeeze.blood`, which keeps Linux's
 memory off the slow SD card ([Speed](#speed)). The rest is C++ and C, as on [the main branch](../../tree/main). This
-branch is an experiment, and has things that `main` and the releases do not: the faster start, files that last, `edit`,
-`led` and `temp`.
+branch is an experiment, and has things that `main` and the releases do not: files that last, `edit`, `led` and `temp`.
 
 ## Files
 Grain has a folder on the SD card, `/linux/home`. When Linux starts, the files in it are copied to `/root`, which is

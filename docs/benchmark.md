@@ -31,7 +31,8 @@ Averages, with each run in brackets. Lower is better.
 
 v1.1.0 starts about 7 seconds sooner than v1.0.0, because it spends 8 seconds less waiting for the card and about
 1 second more on squeezing and other work. The Blood branch saves another 12 seconds: about 5 of them from the card,
-and the rest from a faster engine and less work for Linux. These gains are not in `main` or in any release yet.
+and the rest from a faster engine and less work for Linux. `main` has them too, in C++, and
+starts in 8.9 seconds.
 
 The table does not compare the two languages, because much more than the language changed. The next part does.
 
