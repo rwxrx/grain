@@ -1,6 +1,6 @@
 #!/bin/sh
 # Turns edit.blood into RISC-V assembly for the Linux inside Grain: guest/edit.S
-set -e # needs blood 0.0.26 and LLVM 23 (opt, llc) on the PATH
+set -e # needs blood 0.0.28 and LLVM 23 (opt, llc) on the PATH
 cd "$(dirname "$0")"; o=../out/edit; rm -rf $o; mkdir -p $o
 blood build edit.main --release --emit ir --target wasm32-unknown-unknown -o $o/ir
 f=$(grep -l '^define ccc i32 @edit_key' $o/ir/*.ll)

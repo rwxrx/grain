@@ -1,6 +1,6 @@
 #!/bin/sh
 # Turns squeeze.blood into RISC-V assembly for the ESP32-C6: Grain/blood.S
-set -e # needs blood 0.0.26 and LLVM 23 (opt, llc) on the PATH
+set -e # needs blood 0.0.28 and LLVM 23 (opt, llc) on the PATH
 cd "$(dirname "$0")"; rm -rf out/ir; mkdir -p out
 blood build squeeze.main --release --emit ir --target wasm32-unknown-unknown -o out/ir
 f=$(grep -l '^define ccc i32 @blood_pack' out/ir/*.ll)
