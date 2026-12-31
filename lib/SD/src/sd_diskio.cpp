@@ -219,6 +219,54 @@ char sdCommand(uint8_t pdrv, char cmd, unsigned int arg, unsigned int *resp) {
     return token;
 }
 
+#if CONFIG_IDF_TARGET_ESP32C6
+#include "soc/spi_struct.h"
+// Moves 512 bytes, 64 at a time, and works out the check value of each piece while the next is on the
+// wires. This keeps the wires busy: it takes half as long as transferBytes() and then CRC16().
+static inline unsigned short crcStep(unsigned short crc, uint32_t four) {
+    for (int i = 0; i < 4; ++i, four >>= 8) {
+        unsigned x = (crc >> 8) ^ (four & 255);
+        x ^= x >> 4;
+        crc = (crc << 8) ^ (x << 12) ^ (x << 5) ^ x;
+    }
+    return crc;
+}
+static inline void spiGo() {
+    GPSPI2.cmd.update = 1;
+    while (GPSPI2.cmd.update) {}
+    GPSPI2.cmd.usr = 1;
+}
+__attribute__((optimize("O2"))) static unsigned short readBlock(uint32_t *to) {
+    unsigned short crc = 0;
+    GPSPI2.ms_dlen.ms_data_bitlen = 64 * 8 - 1;
+    for (int i = 0; i < 16; ++i) { GPSPI2.data_buf[i].val = 0xFFFFFFFF; }
+    spiGo();
+    for (int k = 0; k < 8; ++k, to += 16) {
+        while (GPSPI2.cmd.usr) {}
+        for (int i = 0; i < 16; ++i) {
+            to[i] = GPSPI2.data_buf[i].val;
+            GPSPI2.data_buf[i].val = 0xFFFFFFFF; // the card must hear only ones
+        }
+        if (k < 7) { spiGo(); }
+        for (int i = 0; i < 16; ++i) { crc = crcStep(crc, to[i]); }
+    }
+    return crc;
+}
+__attribute__((optimize("O2"))) static unsigned short writeBlock(const uint32_t *from) {
+    unsigned short crc = 0;
+    GPSPI2.ms_dlen.ms_data_bitlen = 64 * 8 - 1;
+    for (int k = 0; k < 8; ++k, from += 16) {
+        while (GPSPI2.cmd.usr) {}
+        for (int i = 0; i < 16; ++i) { GPSPI2.data_buf[i].val = from[i]; }
+        spiGo();
+        for (int i = 0; i < 16; ++i) { crc = crcStep(crc, from[i]); }
+    }
+    while (GPSPI2.cmd.usr) {}
+    return crc;
+}
+#define SD_FAST_BLOCKS 1
+#endif
+
 bool sdReadBytes(uint8_t pdrv, char *buffer, int length) {
     char token;
     unsigned short crc;
@@ -229,6 +277,13 @@ bool sdReadBytes(uint8_t pdrv, char *buffer, int length) {
 
     if (token != 0xFE) { return false; }
 
+#ifdef SD_FAST_BLOCKS
+    if (length == 512 && !((uintptr_t)buffer & 3)) {
+        unsigned short sum = readBlock((uint32_t *)buffer);
+        crc = card->spi->transfer16(0xFFFF);
+        return (!card->supports_crc || crc == sum);
+    }
+#endif
     card->spi->transferBytes(NULL, (uint8_t *)buffer, length);
     crc = card->spi->transfer16(0xFFFF);
     return (!card->supports_crc || crc == CRC16(buffer, length));
@@ -236,6 +291,15 @@ bool sdReadBytes(uint8_t pdrv, char *buffer, int length) {
 
 char sdWriteBytes(uint8_t pdrv, const char *buffer, char token) {
     ardu_sdcard_t *card = s_cards[pdrv];
+#ifdef SD_FAST_BLOCKS
+    if (!((uintptr_t)buffer & 3)) {
+        if (!sdWait(pdrv, 500)) { return 0; }
+        card->spi->write(token);
+        unsigned short sum = writeBlock((const uint32_t *)buffer);
+        card->spi->write16(card->supports_crc ? sum : 0xFFFF);
+        return (card->spi->transfer(0xFF) & 0x1F);
+    }
+#endif
     unsigned short crc = (card->supports_crc) ? CRC16(buffer, 512) : 0xFFFF;
     if (!sdWait(pdrv, 500)) { return 0; }
 
@@ -301,6 +365,27 @@ bool sdReadSectors(uint8_t pdrv, char *buffer, unsigned long long sector, int co
         } else {
             break;
         }
+    }
+    sdDeselectCard(pdrv);
+    return false;
+}
+
+// Like sdReadSectors(), but the first sector says how many are wanted.
+static bool sdReadPart(uint8_t pdrv, char *buffer, unsigned long long sector, int count, int (*needed)(const uint8_t *)) {
+    ardu_sdcard_t *card = s_cards[pdrv];
+    for (int f = 0; f < 3; f++) {
+        if (!sdSelectCard(pdrv)) { return false; }
+        if (sdCommand(pdrv, READ_BLOCK_MULTIPLE, (card->type == CARD_SDHC) ? sector : sector << 9, NULL)) { break; }
+        int want = count, got = 0;
+        while (got < want && sdReadBytes(pdrv, buffer + got * 512, 512)) {
+            if (++got == 1) {
+                want = needed((const uint8_t *)buffer);
+                if (want < 1 || want > count) { want = count; }
+            }
+        }
+        bool stopped = !sdCommand(pdrv, STOP_TRANSMISSION, 0, NULL);
+        sdDeselectCard(pdrv);
+        if (got == want && stopped) { return true; }
     }
     sdDeselectCard(pdrv);
     return false;
@@ -688,6 +773,13 @@ DRESULT ff_sd_ioctl(uint8_t pdrv, uint8_t cmd, void *buff) {
         case GET_BLOCK_SIZE: *((uint32_t *)buff) = 1; return RES_OK;
     }
     return RES_PARERR;
+}
+
+bool sd_read_part(uint8_t pdrv, uint8_t *buffer, uint32_t sector, int count, int (*needed)(const uint8_t *)) {
+    ardu_sdcard_t *card = s_cards[pdrv];
+    if (card->status & STA_NOINIT) { return false; }
+    AcquireSPI lock(card);
+    return sdReadPart(pdrv, (char *)buffer, sector, count, needed);
 }
 
 bool sd_read_raw(uint8_t pdrv, uint8_t *buffer, DWORD sector) {

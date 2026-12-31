@@ -18,6 +18,9 @@ Every release has `linux-source.tar.xz` next to the ready-made files. It holds t
 patches, the settings and the build script used for that release. To build it yourself, run
 `linux/build.sh <work folder>`.
 
+From v1.2.0, `guest/build.py` also changes the finished Linux: copying, moving and filling memory are handed to Grain,
+and the BLAKE2s self-test is skipped. The script holds the exact changes.
+
 ## Changes to the SD library
 `lib/SD` is the copy from [M5Launcher](https://github.com/bmorcelli/Launcher) 3.1.0, changed so that it
 joins a card that is already running instead of starting it again, and leaves it running at the end.

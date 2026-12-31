@@ -21,7 +21,8 @@ void store(int page, const uint8_t *from); // put a page away
 void fetch(int page, uint8_t *to);         // bring it back
 void leave(int page, const uint8_t *from); // a page that was put away before leaves RAM unchanged
 bool original(int page, uint8_t *to);      // fill in a page as it is at power-on; false if it is empty
-const uint8_t *direct(int page);           // where a page can be read without copying, or null
+const uint8_t *direct(int page);           // where a page can be read as it is at power-on without copying, or null
+const uint8_t *same(int page);             // the same for a page that was put away
 void output(char c);                       // Linux printed this
 int input();                               // the next key, or -1
 bool inputReady();
@@ -78,7 +79,7 @@ private:
       rd[page] = f; if (s & DIRTY) wr[page] = f;
       return f;
     }
-    if (!(s & STORED) && !write) if (const uint8_t *d = direct(page)) return rd[page] = d;
+    if (!write) if (const uint8_t *d = s & STORED ? same(page) : direct(page)) return rd[page] = d;
     uint8_t *f = frames + takeFrame(page) * PAGE;
     if (s & STORED) { fetch(page, f); ++fetches; }
     else if (const uint8_t *d = direct(page)) memcpy(f, d, PAGE);
@@ -110,6 +111,27 @@ private:
   }
   void save(uint32_t o, uint32_t v, int size) { for (int i = 0; i < size; ++i) *writable(o + i) = v >> (8 * i); }
 
+  // Linux's own memcpy, memset and memmove (kind 0, 1, 2), done by the real chip. guest/build.py puts these
+  // instructions in Linux. A page just touched is safe while one more is fetched, so two can be used at once.
+  bool native(int kind) {
+    uint32_t to = cpu.r[10] - BASE, from = cpu.r[11] - BASE, n = cpu.r[12];
+    if (n > RAM || to > RAM - n || (kind != 1 && from > RAM - n)) return !n;
+    if (kind == 2 && to > from && to - from < n) { // they overlap: from the end
+      while (n) {
+        uint32_t m = (to + n - 1) % PAGE + 1; const uint32_t k = (from + n - 1) % PAGE + 1; if (k < m) m = k; if (n < m) m = n;
+        n -= m; uint8_t *d = writable(to + n); memmove(d, readable(from + n), m);
+      }
+      return true;
+    }
+    while (n) {
+      uint32_t m = PAGE - to % PAGE; if (n < m) m = n;
+      if (kind == 1) memset(writable(to), cpu.r[11], m);
+      else { if (PAGE - from % PAGE < m) m = PAGE - from % PAGE; uint8_t *d = writable(to); memmove(d, readable(from), m); from += m; }
+      to += m; n -= m;
+    }
+    return true;
+  }
+
   uint32_t deviceLoad(uint32_t a) {
     switch (a) {
       case 0x10000000: return inputReady() ? input() : 0;
@@ -139,13 +161,16 @@ private:
 // Every instruction jumps straight to its own piece of code, picked by its kind and its sub-kind. The
 // place Linux is running from is a real pointer, looked up again only when it leaves the page or
 // when the page may have moved.
+// Built for speed, not size: each piece must end in its own jump to the next, not share one.
+#pragma GCC push_options
+#pragma GCC optimize("O2", "no-gcse", "no-crossjumping", "no-reorder-blocks-and-partition")
 inline VM_FAST Machine::Result Machine::run(int count) {
   { // the clock counts real microseconds
     const uint32_t t = micros32(); cpu.time += (uint32_t)(t - last); last = t;
     if (cpu.alarm && cpu.time > cpu.alarm) { cpu.waiting = false; cpu.mip |= 1 << 7; } else cpu.mip &= ~(1u << 7);
     if (cpu.waiting) return ASLEEP;
   }
-  static const void *jump[256]; // kind (bits 2-6) and sub-kind (bits 12-14)
+  static const void *jump[256]; // sub-kind (bits 12-14) and kind (bits 2-6), so that an instruction gives the place in bytes
   if (!jump[0]) {
     for (auto &x : jump) x = &&bad;
     for (int k = 0; k < 8; ++k) {
@@ -156,20 +181,24 @@ inline VM_FAST Machine::Result Machine::run(int count) {
       static const void *const st[8] = {&&sb, &&sh, &&sw, &&bad, &&bad, &&bad, &&bad, &&bad};
       jump[k << 5 | 0x0D] = &&lui; jump[k << 5 | 0x05] = &&auipc; jump[k << 5 | 0x1B] = &&jal; jump[k << 5 | 0x19] = &&jalr;
       jump[k << 5 | 0x18] = br[k]; jump[k << 5 | 0x00] = ld[k]; jump[k << 5 | 0x08] = st[k]; jump[k << 5 | 0x04] = imm[k]; jump[k << 5 | 0x0C] = reg[k];
-      jump[k << 5 | 0x03] = &&fence; jump[k << 5 | 0x1C] = &&system; jump[k << 5 | 0x0B] = &&atomic;
+      jump[k << 5 | 0x03] = &&fence; jump[k << 5 | 0x1C] = &&system; jump[k << 5 | 0x0B] = &&atomic; if (k < 3) jump[k << 5 | 0x02] = &&own;
     }
   }
   uint32_t *const r = cpu.r;
   uint32_t pc = cpu.pc, trap = 0, tval = 0; // trap is the cause plus one
   Result result = RUNNING;
   int left = count;
-  const uint8_t *ip = nullptr, *start = nullptr; // the next instruction, and the page it is on
+  const uint8_t *ip = nullptr, *stop = nullptr;  // the next instruction, and the end of the page it is on
+  const uint8_t *mark = nullptr;                 // instructions up to here are taken off left
+  const char *table = (const char *)jump; asm("" : "+r"(table)); // kept in a register, not worked out each time
   uint32_t page = 0, ir = 0, v, o, where;
   code = nullptr;
 
 // While running, pc is only worked out when it is needed: ip has already moved past this instruction.
-#define VM_PC (page + (uint32_t)(ip - start) - 4)
-#define VM_NEXT do { if (ip == start + PAGE) goto crossed; if (--left < 0) goto done; ir = *(const uint32_t *)ip; ip += 4; goto *jump[(ir >> 2 & 31) | (ir >> 7 & 0xE0)]; } while (0)
+#define VM_PC (page + PAGE - (uint32_t)(stop - ip) - 4)
+// Counting is done where the program jumps, so run() may go on past count to the next jump or page.
+#define VM_COUNT (left -= (int)(ip - mark) >> 2)
+#define VM_NEXT do { if (ip == stop) goto crossed; ir = *(const uint32_t *)ip; ip += 4; goto **(const void *const *)(table + ((ir & 0x7C) | (ir >> 5 & 0x380)) * (sizeof(void *) / 4)); } while (0)
 #define VM_RD (*(uint32_t *)((uint8_t *)r + (ir >> 5 & 124)))
 #define VM_RS1 (*(const uint32_t *)((const uint8_t *)r + (ir >> 13 & 124)))
 #define VM_RS2 (*(const uint32_t *)((const uint8_t *)r + (ir >> 18 & 124)))
@@ -177,7 +206,7 @@ inline VM_FAST Machine::Result Machine::run(int count) {
 #define VM_SET(x) do { VM_RD = (x); r[0] = 0; VM_NEXT; } while (0)
 #define VM_FAIL(cause) do { trap = (cause) + 1; goto fail; } while (0)
 // After anything that can bring in a page, the one we run from may have been put away.
-#define VM_CHECK do { if (!code) { pc = VM_PC + 4; goto enter; } } while (0)
+#define VM_CHECK do { if (!code) { pc = VM_PC + 4; VM_COUNT; goto enter; } } while (0)
 
   if ((cpu.mip & (1 << 7)) && (cpu.mie & (1 << 7)) && (cpu.mstatus & 8)) { trap = 0x80000008u; goto trapped; }
 
@@ -186,10 +215,9 @@ enter: // go to pc, wherever it is
   { const uint32_t at = pc - BASE;
     if (at >= RAM) { tval = pc; trap = 2; goto trapped; }
     if (at & 3) { tval = pc; trap = 1; goto trapped; }
-    start = readable(at & ~4095u); code = start; page = pc & ~4095u; ip = start + (at & 4095); }
+    code = readable(at & ~4095u); stop = code + PAGE; page = pc & ~4095u; mark = ip = code + (at & 4095); }
   VM_NEXT;
-crossed: pc = page + PAGE; goto enter;
-done: left = 0; pc = VM_PC + 4; goto out;
+crossed: pc = page + PAGE; VM_COUNT; goto enter;
 
 lui: VM_SET(ir & 0xfffff000u);
 auipc: VM_SET(VM_PC + (ir & 0xfffff000u));
@@ -222,11 +250,11 @@ taken: o = ((int32_t)(ir & 0x80000000u) >> 19) | (ir >> 20 & 0x7e0) | (ir >> 7 &
 jal: o = ((int32_t)(ir & 0x80000000u) >> 11) | (ir >> 20 & 0x7fe) | (ir >> 9 & 0x800) | (ir & 0xff000);
   VM_RD = VM_PC + 4; r[0] = 0;
 hop: { // o bytes from this instruction; usually still on the same page
-    const uint32_t to = (uint32_t)(ip - start) - 4 + o;
-    if (to < PAGE && !(to & 3)) { ip = start + to; VM_NEXT; }
+    const uint32_t to = PAGE - 4 - (uint32_t)(stop - ip) + o; VM_COUNT;
+    if (to < PAGE && !(to & 3) && left > 0) { mark = ip = stop - PAGE + to; VM_NEXT; }
     pc = page + to; goto enter; }
-jalr: { const uint32_t to = (VM_RS1 + VM_IMM) & ~1u; VM_RD = VM_PC + 4; r[0] = 0;
-    if (to - page < PAGE && !(to & 3)) { ip = start + (to - page); VM_NEXT; }
+jalr: { const uint32_t to = (VM_RS1 + VM_IMM) & ~1u; VM_RD = VM_PC + 4; r[0] = 0; VM_COUNT;
+    if (to - page < PAGE && !(to & 3) && left > 0) { mark = ip = stop - PAGE + (to - page); VM_NEXT; }
     pc = to; goto enter; }
 
 // Loads and stores: straight through the table when the page is here and the address is even enough.
@@ -252,12 +280,12 @@ slowStore: { const uint32_t b = VM_RS2;
       if (where == 0x10000000) output((char)b);
       else if (where == 0x11004000) cpu.alarm = (cpu.alarm & ~0xffffffffull) | b;
       else if (where == 0x11004004) cpu.alarm = (cpu.alarm & 0xffffffffull) | (uint64_t)b << 32;
-      else if (where == 0x11100000) { result = b == 0x7777 ? RESTART : POWER_OFF; pc = VM_PC + 4; goto out; }
+      else if (where == 0x11100000) { result = b == 0x7777 ? RESTART : POWER_OFF; pc = VM_PC + 4; VM_COUNT; goto out; }
     } else { tval = where; VM_FAIL(7); }
     VM_CHECK; VM_NEXT; }
 
 fence: // the program may have changed: a page run from flash may now be a copy
-  pc = VM_PC + 4; goto enter;
+  pc = VM_PC + 4; VM_COUNT; goto enter;
 
 system: { const uint32_t n = ir >> 20, f3 = ir >> 12 & 7;
     if (f3 & 3) {
@@ -265,10 +293,10 @@ system: { const uint32_t n = ir >> 20, f3 = ir >> 12 & 7;
       csrWrite(n, (f3 & 3) == 1 ? with : (f3 & 3) == 2 ? old | with : old & ~with);
       VM_SET(old);
     }
-    if (n == 0x105) { cpu.mstatus |= 8; cpu.waiting = true; pc = VM_PC + 4; result = ASLEEP; goto out; } // wait for an interrupt
+    if (n == 0x105) { cpu.mstatus |= 8; cpu.waiting = true; pc = VM_PC + 4; VM_COUNT; result = ASLEEP; goto out; } // wait for an interrupt
     if ((n & 0xff) == 0x02) { // return from a trap
       const uint32_t s = cpu.mstatus, m = cpu.mode;
-      cpu.mstatus = (s & 0x80) >> 4 | m << 11 | 0x80; cpu.mode = s >> 11 & 3; pc = cpu.mepc; goto enter;
+      cpu.mstatus = (s & 0x80) >> 4 | m << 11 | 0x80; cpu.mode = s >> 11 & 3; pc = cpu.mepc; VM_COUNT; goto enter;
     }
     tval = VM_PC; VM_FAIL(n == 0 ? (cpu.mode ? 11 : 8) : n == 1 ? 3 : 2); }
 
@@ -286,17 +314,19 @@ atomic: { const uint32_t a = VM_RS1, b = VM_RS2, op = ir >> 27; o = a - BASE;
     }
     VM_RD = v; r[0] = 0; VM_CHECK; VM_NEXT; }
 
+own: if (!native(ir >> 12 & 7)) { tval = r[10]; VM_FAIL(7); } VM_CHECK; VM_NEXT; // an instruction only Grain has
+
 bad: tval = VM_PC; trap = 3;
-fail: pc = VM_PC;
+fail: pc = VM_PC; VM_COUNT;
 trapped:
   cpu.mcause = trap - 1; cpu.mtval = trap & 0x80000000u ? 0 : tval; cpu.mepc = pc;
   cpu.mstatus = (cpu.mstatus & 8) << 4 | (uint32_t)cpu.mode << 11;
   pc = cpu.mtvec; cpu.mode = 3;
 out:
-  if (left < 0) left = 0;
   cpu.pc = pc;
   { const uint32_t did = count - left; cpu.cycle += did; if (cpu.cycle < did) ++cpu.cycleh; }
   return result;
 }
+#pragma GCC pop_options
 
 } // namespace vm

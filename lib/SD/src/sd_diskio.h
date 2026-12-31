@@ -29,6 +29,8 @@ sdcard_type_t sdcard_type(uint8_t pdrv);
 uint32_t sdcard_num_sectors(uint8_t pdrv);
 uint32_t sdcard_sector_size(uint8_t pdrv);
 bool sd_read_raw(uint8_t pdrv, uint8_t *buffer, uint32_t sector);
+// Reads up to count sectors in one go. After the first, needed() is asked how many there should be.
+bool sd_read_part(uint8_t pdrv, uint8_t *buffer, uint32_t sector, int count, int (*needed)(const uint8_t *first));
 bool sd_write_raw(uint8_t pdrv, uint8_t *buffer, uint32_t sector);
 
 #endif /* _SD_DISKIO_H_ */

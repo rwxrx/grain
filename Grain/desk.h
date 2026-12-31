@@ -19,6 +19,8 @@ static const Theme THEMES[] = {
 };
 constexpr int THEME_COUNT = sizeof THEMES / sizeof *THEMES;
 
+#pragma GCC push_options
+#pragma GCC optimize("O2") // drawing is worth the room
 class Desk {
 public:
   static constexpr int W = 320, H = 172;
@@ -106,3 +108,4 @@ private:
     return wall[w];
   }
 };
+#pragma GCC pop_options

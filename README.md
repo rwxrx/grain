@@ -19,10 +19,10 @@ thumb-sized board that cannot run Linux. So Grain imitates a computer that can. 
 
 | | |
 |---|---|
-| Start to prompt | about 21 seconds |
+| Start to prompt | about 9 seconds |
 | Speed | about 3 million instructions a second |
 | Donut | about 10 frames a second |
-| `ls` | a few seconds. It gets there. |
+| `ls /bin` | a little over a second |
 
 *The GIF is Grain's own code running on a computer, which does not have to wait for an SD card. The
 numbers in the table are from the board.*
@@ -36,7 +36,7 @@ Tokyo Night, Catppuccin, Gruvbox, Nord and Rice Paddy. Hold the button for the n
 You need the board and an SD card (FAT32). Get the files from the [latest release](../../releases/latest).
 
 - **With [M5Launcher](https://github.com/bmorcelli/Launcher):** copy `grain.bin` to the SD card and
-  install it from M5Launcher. It needs about 2.4 MB of free space on the board.
+  install it from M5Launcher. It needs about 2.6 MB of free space on the board.
 - **On its own:** write `grain-full.bin` to address `0x0` with any ESP32 flashing tool.
   **This replaces everything on the board.**
 
@@ -59,11 +59,20 @@ Files you make inside Linux are gone when it restarts.
 ## Speed
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood build 21.6. SD card reads and writes while starting: 3589, 1581 and 1585. Opening the menu: 2.1 seconds, 1.3 and 1.3.">
+  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, v1.2.0 8.9. SD card reads and writes while starting: 3589, 1581 and 805. Opening the menu: 2.1 seconds, 1.3 and 0.4.">
 </picture>
 
 Linux's memory does not fit in the chip, so Grain keeps most of it on the SD card. v1.0.0 spent half of its start
 waiting for that card. v1.1.0 squeezes memory to keep more of it in the chip, and starts about 7 seconds sooner.
+
+v1.2.0, which is not released yet, starts in about 9 seconds, less than half the time of v1.1.0:
+
+- **The engine is faster.** The part that imitates a RISC-V chip was reorganized, and copying memory is now done by
+  the real chip in one go.
+- **The card is used less.** Pages are written to it squeezed, several at a time, and the parts of Linux used most are
+  read straight from the board's flash.
+- **Linux skips a self-test** that it ran at every start.
+- **The squeezer** handles runs of zeros together.
 
 [The benchmark page](docs/benchmark.md) has the separate runs, details of each build, and how to test your own board.
 
@@ -84,10 +93,11 @@ It worked, and it made the C++ better too:
   Blood showed this, and it was fixed before any release.
 - **It led to a faster squeezer.** The comparison showed that the C++ was compiled for size. Compiled for speed, it
   is about twice as fast.
-- **It keeps up.** Grain is just as quick with either one. Timed alone, Blood's squeezer is 4 to 6% behind the C++.
+- **It keeps up.** With the rest of Grain the same, it started just as quickly with either one. Timed alone, Blood's
+  squeezer was 4 to 6% behind the C++.
 
-The Blood build is an experiment on its own branch, [`blood`](../../tree/blood), with a program to look at too. v1.1.0
-uses the C++ squeezer.
+The Blood build is an experiment on its own branch, [`blood`](../../tree/blood), with a program to look at, a text
+editor, and files that last. The releases use the C++ squeezer.
 
 ## How it works
 - `Grain/vm.h` is a RISC-V computer in one file. Its memory is cut into 4 KB pages. About 67 are in RAM,
@@ -98,6 +108,7 @@ uses the C++ squeezer.
   worked out again whenever it changes.
 - `guest/rice.c` is the first program Linux starts, and also the donut, the rain and the rest. It is
   17 KB in all.
+- `guest/build.py` makes Linux's first disk, and changes four small parts of Linux to make it faster.
 
 ## Build
     linux/build.sh /some/work/folder   # Linux itself, about an hour, once
