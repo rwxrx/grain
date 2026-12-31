@@ -5,7 +5,7 @@ import zlib, os, struct
 here = os.path.dirname(os.path.abspath(__file__)); b = open(here + '/../linux/Image.grain', 'rb').read(); P = 4096
 # How often each page is needed, from host/run with "count" at the end. Plain pages are chosen by the time
 # they save for the flash they take, until ROOM is used up.
-ROOM = 262144; count = [int(n) for n in open(here + '/pages.txt').read().split()]
+ROOM = 253952; count = [int(n) for n in open(here + '/pages.txt').read().split()]
 raw = b.find(b'070701') // P; pages = (len(b) + P - 1) // P; b = b.ljust(pages * P, b'\0')
 z = b''; index = []; plain = b''; place = [255] * (pages - raw)
 def squeeze(d): c = zlib.compressobj(9, zlib.DEFLATED, -15, 9); return c.compress(d) + c.flush()

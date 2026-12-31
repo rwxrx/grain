@@ -1,0 +1,38 @@
+namespace play
+
+// Only here so that the compiler has somewhere to start, and as a check: whatever is pressed, every game must
+// stay in bounds, end at some point, and have scored something.
+@overflow(wrap)
+pub fn main() -> u8 {
+    let page: [u8; 1462] = [0u8; 1462]
+    let r: u32 = 7
+    let game: u32 = 0
+    while game < 4 {
+        let s: [i32; 512] = [0i32; 512]
+        let i: u32 = 0
+        let ended: u32 = 0
+        let best: i32 = 0
+        while i < 200000 {
+            r = r ^ r << 13
+            r = r ^ r >> 17
+            r = r ^ r << 5
+            let key: u32 = r >> 16 & 15
+            if key > 5 { key = 0 }
+            if s[1] > best { best = s[1] }
+            if s[1] < 0 { return 1 }
+            if play_step(game, mut s, mut page, key, r) != 0 {
+                ended = ended + 1
+                let k: u32 = 0
+                while k < 512 {
+                    s[k.to_u64()] = 0
+                    k = k + 1
+                }
+            }
+            i = i + 1
+        }
+        if ended == 0 { return 10 + game.to_u8() }
+        if best == 0 { return 20 + game.to_u8() }
+        game = game + 1
+    }
+    0
+}

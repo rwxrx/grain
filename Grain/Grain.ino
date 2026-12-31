@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Grain: real Linux with a themed desktop on a Waveshare ESP32-C6-LCD-1.47.
-// BOOT button: tap for the next program, hold for the next theme. Type over USB.
+// BOOT button: tap for the menu, where a tap is next and holding it chooses. Elsewhere, hold for the next theme. Type over USB.
 #include <M5GFX.h>
 #include <Preferences.h>
 #include <SD.h>
@@ -107,16 +107,23 @@ extern "C" void blood_bounds() __asm__("__blood_trap_bounds_check_id"); // or if
 extern "C" void blood_bounds() { abort(); }
 
 // ---- typing and printing ----------------------------------------------------------------------
-static char keys[256]; static uint8_t keyIn, keyOut; static uint32_t lastPrint; static bool prompt;
+static char keys[256]; static uint8_t keyIn, keyOut; static uint32_t lastPrint; static bool prompt; static int buttonUse; // see home::button
 static void type(const char *s) { while (*s) keys[keyIn++] = *s++; }
 static uint8_t usb[2048]; static uint16_t usbIn, usbOut; // copies what Linux prints to the computer, if one listens
-static void usbPut(char c) { const uint16_t n = (usbIn + 1) % sizeof usb; if (n != usbOut) usb[usbIn] = c, usbIn = n; }
 static void usbPump() {
   // The library's way costs an interruption every time a listening computer asks for data; this does not.
   usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_INTR_TOKEN_REC_IN_EP1 | USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
   if (usbIn == usbOut || !usb_serial_jtag_ll_txfifo_writable()) return;
   uint8_t b[64]; int n = 0; while (n < 63 && usbOut != usbIn) b[n++] = usb[usbOut], usbOut = (usbOut + 1) % sizeof usb;
   usb_serial_jtag_ll_write_txfifo(b, n); usb_serial_jtag_ll_txfifo_flush();
+}
+static void usbPut(char c) {
+  static bool alone = false; const uint16_t n = (usbIn + 1) % sizeof usb;
+  if (n == usbOut) { // full: wait a moment, unless nobody was reading the last time either
+    const uint16_t was = usbOut; const uint32_t t = micros(); do usbPump(); while (usbOut == was && !alone && micros() - t < 4000);
+    alone = usbOut == was; if (alone) return;
+  }
+  usb[usbIn] = c; usbIn = n;
 }
 // A key sent while the board was still starting is left in the USB hardware, because the library forgets that it
 // came. Nothing more can arrive until it is read, not even after a restart, so read it and throw it away.
@@ -126,7 +133,7 @@ static void usbUnblock() {
 }
 namespace vm {
 void output(char c) {
-  static const char mark[] = "\33[1;32m>"; static uint8_t at = 0; at = c == mark[at] ? at + 1 : c == mark[0]; if (at == sizeof mark - 1) prompt = true, at = 0;
+  static const char mark[] = "\33[1;32m>"; static uint8_t at = 0; at = c == mark[at] ? at + 1 : c == mark[0]; if (at == sizeof mark - 1) prompt = true, buttonUse = 0, at = 0;
   desk.term.put(c); usbPut(c); lastPrint = millis();
 }
 bool inputReady() { return keyIn != keyOut; }
@@ -176,21 +183,27 @@ static void paintMap() {
 // ---- the button -------------------------------------------------------------------------------
 static volatile bool pressed; static void IRAM_ATTR onPress() { pressed = true; }
 static const char *waiting; static uint32_t waitingSince;
-// Starts the next program in the round. Whatever is running is asked to leave first.
-static void nextShow() {
-  static const char *const show[] = {"donut\n", "blood\n", "rain\n", "life\n", "clock\n", "fetch\n"}; static int next = 0;
+static void openMenu() { // whatever is running is asked to leave first
   if (!bootMs || waiting) return;
   if (!prompt) type("q");
-  waiting = show[next]; waitingSince = millis(); next = (next + 1) % 6;
+  waiting = "menu\n"; waitingSince = millis();
 }
+static void tap() { if (!buttonUse) openMenu(); else if (buttonUse == 1) type("j"); else if (buttonUse < 4) type(" "); }
 static void nextTheme() { setTheme(theme + 1); prefs.putInt("theme", theme); }
+static void hold() { if (buttonUse == 1) type("\n"); else if (buttonUse == 3) type("q"); else if (buttonUse == 4) type("\x18"); else nextTheme(); }
+namespace home {
+int button(int use) { buttonUse = use; return 0; }
+int theme(int n) { if (n >= 0 && n < THEME_COUNT) { setTheme(n); prefs.putInt("theme", n); } return ::theme; }
+int brightness(int n) { static int now = prefs.getInt("bright", 200); if (n >= 10) { now = n; screen.setBrightness(n); prefs.putInt("bright", n); } return now; }
+void stats(uint32_t *v) { const uint32_t all[COUNTS] = {millis(), (uint32_t)(instructions() / 1000000), mips10, cardReads, cardWrites, cardUs / 1000, cardErrors + vm::squeezer.damaged, (uint32_t)ESP.getFreeHeap()}; memcpy(v, all, sizeof all); }
+}
 static void button() {
-  static bool down = false, used = false; static uint32_t since = 0, released = 0; const uint32_t t = millis();
+  static bool down = false, used = false, early = false; static uint32_t since = 0, released = 0; const uint32_t t = millis();
   if (waiting && prompt) { type(waiting); prompt = false; waiting = nullptr; }
   if (waiting && t - waitingSince > 15000) waiting = nullptr; // it would not leave
-  if (!down) { if (pressed && t - released > 60) down = true, used = false, since = t; pressed = false; return; }
-  if (digitalRead(PIN_BUTTON) == LOW) { if (!used && t - since > 600) { used = true; nextTheme(); } }
-  else if (t - since > 25) { if (!used) nextShow(); down = false; pressed = false; released = t; }
+  if (!down) { if (pressed && t - released > 60) { down = true, used = false, since = t; early = buttonUse == 3; if (early) tap(); } pressed = false; return; } // a game cannot wait for the release
+  if (digitalRead(PIN_BUTTON) == LOW) { if (!used && t - since > 600) { used = true; hold(); } }
+  else if (t - since > 25) { if (!used && !early) tap(); down = false; pressed = false; released = t; }
 }
 
 static void stop(const char *why) {
@@ -232,7 +245,7 @@ void setup() {
   pinMode(SD_CS, OUTPUT); digitalWrite(SD_CS, HIGH); pinMode(PIN_BUTTON, INPUT_PULLUP); attachInterrupt(PIN_BUTTON, onPress, FALLING);
   Serial.begin(115200); usbUnblock(); moving = (uint8_t *)heap_caps_malloc(vm::PAGE, MALLOC_CAP_DMA);
   prefs.begin("grain", false); screen.init(); screen.setRotation(3); screen.setBrightness(0);
-  strcpy(desk.left, "grain"); desk.term.begin(); setTheme(prefs.getInt("theme", 0)); screen.setBrightness(200);
+  strcpy(desk.left, "grain"); desk.term.begin(); setTheme(prefs.getInt("theme", 0)); screen.setBrightness(home::brightness(-1));
   say("\33[95mgrain\33[0m, the smallest rice\n\n"); paintText();
   if (!openCard()) stop("The SD card did not start.\n\nUnplug the board, wait ten seconds, and\nplug it in again. A card is needed: it\nstands in for memory.");
   say("\33[92mok\33[0m card\n"); startLinux(); say("\33[92mok\33[0m starting Linux\n\n"); paintText();
@@ -250,8 +263,9 @@ void loop() {
     const int c = Serial.read();
     if (c == 0x01) { for (const uint32_t t = millis(); (usbIn + sizeof usb - usbOut) % sizeof usb > sizeof usb - 340 && millis() - t < 100;) usbPump(); // make room, or it is cut short
       char s[320]; snprintf(s, sizeof s, "\r\n{\"app\":\"grain\",\"boot_ms\":%lu,\"ms\":%lu,\"minstr\":%lu,\"mips10\":%lu,\"reads\":%lu,\"writes\":%lu,\"card_ms\":%lu,\"paint_ms\":%lu,\"errors\":%lu,\"faults\":%lu,\"blank\":%lu,\"flash\":%lu,\"squeezed\":%lu,\"unsqueezed\":%lu,\"heap\":%lu}\r\n", bootMs, millis(), (uint32_t)(instructions() / 1000000), mips10, cardReads, cardWrites, cardUs / 1000, paintUs / 1000, cardErrors + vm::squeezer.damaged, machine.faults, vm::squeezer.blanks, vm::squeezer.copies, vm::squeezer.squeezed, vm::squeezer.fromRing, (uint32_t)ESP.getFreeHeap()); for (char *p = s; *p; ++p) usbPut(*p); }
-    else if (c == 0x0E) nextShow();   // Ctrl-N, like a tap
-    else if (c == 0x14) nextTheme(); // Ctrl-T, like holding the button
+    else if (c == 0x0E) tap();        // Ctrl-N, like a tap
+    else if (c == 0x02) hold();      // Ctrl-B, like holding the button
+    else if (c == 0x14) nextTheme(); // Ctrl-T
     else { keys[keyIn++] = c == '\r' ? '\n' : c; if (c == '\r' || c == '\n') prompt = false; }
   }
   if (*desk.term.reply) { type(desk.term.reply); *desk.term.reply = 0; }

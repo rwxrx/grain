@@ -47,6 +47,10 @@ int close() { if (!use) return -1; if (use == 2) files[made] = data; use = 0; re
 int remove(const char *n) { return files.erase(n) ? 0 : -1; }
 int led(uint32_t c) { fprintf(stderr, "light %06x\n", c); return 0; }
 int temperature() { return 415; }
+int button(int use) { fprintf(stderr, "button %d\n", use); return 0; }
+int theme(int n) { static int now; if (n >= 0) { now = n; fprintf(stderr, "theme %d\n", n); } return now; }
+int brightness(int n) { static int now = 200; if (n >= 10) { now = n; fprintf(stderr, "brightness %d\n", n); } return now; }
+void stats(uint32_t *v) { const uint32_t all[COUNTS] = {clockUs / 1000, 20, 30, (uint32_t)reads, (uint32_t)writes, (uint32_t)cardMs, 0, 20000}; memcpy(v, all, sizeof all); }
 }
 int main(int ac, char **av) {
   if (ac < 5) { fprintf(stderr, "run Image frames \"keys\" seconds\n"); return 1; }

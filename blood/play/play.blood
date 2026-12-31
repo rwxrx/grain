@@ -1,0 +1,434 @@
+namespace play
+
+// Grain's games. The C in guest/more.h reads the keys, keeps the time and the best scores; what happens in a
+// game and how it looks is here. Each call is one step: a key goes in, and the page is drawn again.
+// What is kept between steps, in s:
+//   0 whether the game has begun, 1 the score, 2 to 9 differ for each game, 16 and up the playing field
+// The page is 43 by 17, two bytes for each place: the character and its color.
+// Keys: 0 none, 1 up, 2 down, 3 left, 4 right, 5 the board's button or the space bar.
+
+@overflow(wrap) @inline(always)
+priv fn get(s: [i32], i: i32) -> i32 { s[i.to_u64()] }
+@overflow(wrap) @inline(always)
+priv fn set(mut s: [i32], i: i32, v: i32) { s[i.to_u64()] = v }
+
+@overflow(wrap)
+priv fn dot(mut page: [u8], x: i32, y: i32, c: i32, ink: i32) {
+    if x < 0 || x > 42 || y < 0 || y > 16 { return }
+    let p: i32 = (y * 43 + x) * 2
+    page[p.to_u64()] = c.to_u8()
+    page[(p + 1).to_u64()] = ink.to_u8()
+}
+
+@overflow(wrap)
+priv fn number(mut page: [u8], right: i32, y: i32, v: i32, ink: i32) {
+    let x: i32 = right
+    let left: i32 = v
+    dot(mut page, x, y, 48 + left % 10, ink)
+    left = left / 10
+    while left > 0 {
+        x = x - 1
+        dot(mut page, x, y, 48 + left % 10, ink)
+        left = left / 10
+    }
+}
+
+// A number from 0 up to n - 1. k gives a different one from the same luck.
+@overflow(wrap)
+priv fn pick(luck: u32, k: u32, n: u32) -> i32 { (((luck + k * 40503u32) * 2654435761u32 >> 12u32) % n).to_i32() }
+
+// ---- snake: 2 the way it goes, 3 its length, 4 where the food is, 16 and up its places, head first
+@overflow(wrap)
+priv fn snake_food(mut s: [i32], luck: u32) {
+    let place: i32 = pick(luck, 1, 731)
+    let tries: i32 = 0
+    while tries < 731 {
+        let free: bool = true
+        let i: i32 = 0
+        while i < get(s, 3) {
+            if get(s, 16 + i) == place { free = false }
+            i = i + 1
+        }
+        if free { break }
+        place = (place + 1) % 731
+        tries = tries + 1
+    }
+    set(mut s, 4, place)
+}
+
+@overflow(wrap)
+priv fn snake(mut s: [i32], mut page: [u8], key: i32, luck: u32) -> u32 {
+    if get(s, 0) == 0 {
+        set(mut s, 0, 1)
+        set(mut s, 2, 4)
+        set(mut s, 3, 4)
+        let k: i32 = 0
+        while k < 4 {
+            set(mut s, 16 + k, 8 * 43 + 12 - k)
+            k = k + 1
+        }
+        snake_food(mut s, luck)
+    }
+    let way: i32 = get(s, 2)
+    if key == 5 { way = if way == 1 { 4 } else if way == 4 { 2 } else if way == 2 { 3 } else { 1 } } // turn right
+    if key == 1 && way != 2 { way = 1 }
+    if key == 2 && way != 1 { way = 2 }
+    if key == 3 && way != 4 { way = 3 }
+    if key == 4 && way != 3 { way = 4 }
+    set(mut s, 2, way)
+    let head: i32 = get(s, 16)
+    let x: i32 = head % 43
+    let y: i32 = head / 43
+    // The edges are joined: out on one side is in on the other.
+    if way == 1 { y = (y + 16) % 17 }
+    if way == 2 { y = (y + 1) % 17 }
+    if way == 3 { x = (x + 42) % 43 }
+    if way == 4 { x = (x + 1) % 43 }
+    head = y * 43 + x
+    let size: i32 = get(s, 3)
+    let ate: bool = head == get(s, 4)
+    let over: u32 = 0
+    let i: i32 = 0
+    while i < size - 1 {
+        if get(s, 16 + i) == head { over = 1 }
+        i = i + 1
+    }
+    if ate {
+        set(mut s, 1, get(s, 1) + 1)
+        if size < 400 { size = size + 1 }
+        set(mut s, 3, size)
+    }
+    i = size - 1
+    while i > 0 {
+        set(mut s, 16 + i, get(s, 15 + i))
+        i = i - 1
+    }
+    set(mut s, 16, head)
+    if ate { snake_food(mut s, luck) }
+    dot(mut page, get(s, 4) % 43, get(s, 4) / 43, 42, 9)
+    i = size - 1
+    while i >= 0 {
+        let p: i32 = get(s, 16 + i)
+        dot(mut page, p % 43, p / 43, if i == 0 { 64 } else { 111 }, if i == 0 { 15 } else { 31 - i * 12 / size })
+        i = i - 1
+    }
+    over
+}
+
+// ---- hop: 2 height in sixteenths, 3 speed up, 4 steps until the next thing, 5 steps so far, 16 and up how
+// high the thing in each column is
+@overflow(wrap)
+priv fn hop(mut s: [i32], mut page: [u8], key: i32, luck: u32) -> u32 {
+    if get(s, 0) == 0 {
+        set(mut s, 0, 1)
+        set(mut s, 4, 10)
+    }
+    let steps: i32 = get(s, 5) + 1
+    set(mut s, 5, steps)
+    let high: i32 = get(s, 2)
+    let speed: i32 = get(s, 3)
+    if high == 0 && (key == 1 || key == 5) { speed = 28 }
+    high = high + speed
+    speed = speed - 4
+    if high <= 0 {
+        high = 0
+        speed = 0
+    }
+    set(mut s, 2, high)
+    set(mut s, 3, speed)
+    let left_behind: i32 = get(s, 21)
+    let i: i32 = 16
+    while i < 58 {
+        set(mut s, i, get(s, i + 1))
+        i = i + 1
+    }
+    if left_behind > 0 && get(s, 21) == 0 { set(mut s, 1, get(s, 1) + 1) }
+    let wait: i32 = get(s, 4) - 1
+    let tall: i32 = 0
+    if wait <= 0 {
+        tall = 1 + pick(luck, 2, 3)
+        // Sometimes two columns side by side.
+        wait = if wait == 0 && pick(luck, 3, 3) == 0 { 0 - 1 } else { 0 }
+        if wait == 0 {
+            let near: i32 = 34 - get(s, 1) / 3
+            wait = (if near < 20 { 20 } else { near }) + pick(luck, 4, 16)
+        } else {
+            wait = 0
+            set(mut s, 6, tall)
+        }
+        if get(s, 6) != 0 && wait != 0 {
+            tall = get(s, 6)
+            set(mut s, 6, 0)
+        }
+    }
+    set(mut s, 4, wait)
+    set(mut s, 58, tall)
+    let x: i32 = 0
+    while x < 43 {
+        dot(mut page, x, 14, 61, 20 + x / 5)
+        dot(mut page, x, 15, if (x + steps) % 7 == 0 { 46 } else { 32 }, 8)
+        dot(mut page, x, 2 + (x + steps / 6) % 19 % 4, if (x + steps / 6) % 19 < 2 { 126 } else { 32 }, 8)
+        let t: i32 = get(s, 16 + x)
+        while t > 0 {
+            dot(mut page, x, 14 - t, 35, 10)
+            t = t - 1
+        }
+        x = x + 1
+    }
+    let row: i32 = 13 - (high + 8) / 16
+    dot(mut page, 6, row, if high > 0 { 86 } else if steps % 6 < 3 { 65 } else { 72 }, 11)
+    dot(mut page, 6, row - 1, 111, 15)
+    if get(s, 22) > 0 && (high + 8) / 16 < get(s, 22) { 1 } else { 0 }
+}
+
+// ---- 2048: 16 to 31 the tiles, as powers of 2
+@overflow(wrap)
+priv fn new_tile(mut s: [i32], luck: u32) {
+    let at: i32 = pick(luck, 5, 16)
+    let k: i32 = 0
+    while k < 16 {
+        if get(s, 16 + at) == 0 {
+            set(mut s, 16 + at, if pick(luck, 6, 10) == 0 { 2 } else { 1 })
+            return
+        }
+        at = (at + 7) & 15
+        k = k + 1
+    }
+}
+
+// Where the k-th tile of a row is, counted from the side that the tiles slide to.
+@overflow(wrap)
+priv fn tile(way: i32, row: i32, k: i32) -> i32 {
+    16 + (if way == 1 { k * 4 + row } else if way == 2 { (3 - k) * 4 + row } else if way == 3 { row * 4 + k } else { row * 4 + 3 - k })
+}
+
+@overflow(wrap)
+priv fn slide(mut s: [i32], way: i32) -> bool {
+    let moved: bool = false
+    let row: i32 = 0
+    while row < 4 {
+        let to: i32 = 0
+        let last: i32 = 0
+        let k: i32 = 0
+        while k < 4 {
+            let from: i32 = tile(way, row, k)
+            let v: i32 = get(s, from)
+            if v != 0 {
+                set(mut s, from, 0)
+                if v == last {
+                    set(mut s, tile(way, row, to - 1), v + 1)
+                    set(mut s, 1, get(s, 1) + (2 << v))
+                    last = 0
+                    moved = true
+                } else {
+                    set(mut s, tile(way, row, to), v)
+                    if to != k { moved = true }
+                    last = v
+                    to = to + 1
+                }
+            }
+            k = k + 1
+        }
+        row = row + 1
+    }
+    moved
+}
+
+@overflow(wrap)
+priv fn stuck(s: [i32]) -> bool {
+    let i: i32 = 0
+    while i < 16 {
+        let v: i32 = get(s, 16 + i)
+        if v == 0 { return false }
+        if i % 4 < 3 && get(s, 17 + i) == v { return false }
+        if i < 12 && get(s, 20 + i) == v { return false }
+        i = i + 1
+    }
+    true
+}
+
+@overflow(wrap)
+priv fn tiles(mut s: [i32], mut page: [u8], key: i32, luck: u32) -> u32 {
+    if get(s, 0) == 0 {
+        set(mut s, 0, 1)
+        new_tile(mut s, luck)
+        new_tile(mut s, luck * 5 + 1)
+    }
+    if key >= 1 && key <= 4 && slide(mut s, key) { new_tile(mut s, luck) }
+    let i: i32 = 0
+    while i < 16 {
+        let x: i32 = 1 + i % 4 * 10
+        let y: i32 = i / 4 * 4
+        let v: i32 = get(s, 16 + i)
+        let ink: i32 = if v == 0 { 8 } else { 17 + v }
+        if ink > 31 { ink = 15 }
+        let k: i32 = 1
+        while k < 10 {
+            dot(mut page, x + k, y, 45, ink)
+            dot(mut page, x + k, y + 4, 45, ink)
+            k = k + 1
+        }
+        k = 1
+        while k < 4 {
+            dot(mut page, x, y + k, 124, 8)
+            dot(mut page, x + 10, y + k, 124, 8)
+            k = k + 1
+        }
+        if v > 0 {
+            let n: i32 = 1 << v
+            let right: i32 = x + (if n > 9999 { 7 } else if n > 99 { 6 } else { 5 })
+            number(mut page, right, y + 2, n, ink)
+        }
+        i = i + 1
+    }
+    if stuck(s) { 1 } else { 0 }
+}
+
+// ---- blocks: 2 the piece, 3 how it is turned, 4 and 5 where it is, 6 steps since it fell, 7 the next piece,
+// 8 rows filled, 16 and up the well, 10 by 17
+@overflow(wrap)
+priv fn shape(piece: i32, turn: i32) -> i32 {
+    if piece == 0 { return if turn == 0 { 0x0F00 } else if turn == 1 { 0x2222 } else if turn == 2 { 0x00F0 } else { 0x4444 } }
+    if piece == 1 { return 0x6600 }
+    if piece == 2 { return if turn == 0 { 0x4E00 } else if turn == 1 { 0x4640 } else if turn == 2 { 0x0E40 } else { 0x4C40 } }
+    if piece == 3 { return if turn == 0 { 0x6C00 } else if turn == 1 { 0x4620 } else if turn == 2 { 0x06C0 } else { 0x8C40 } }
+    if piece == 4 { return if turn == 0 { 0xC600 } else if turn == 1 { 0x2640 } else if turn == 2 { 0x0C60 } else { 0x4C80 } }
+    if piece == 5 { return if turn == 0 { 0x8E00 } else if turn == 1 { 0x6440 } else if turn == 2 { 0x0E20 } else { 0x44C0 } }
+    if turn == 0 { 0x2E00 } else if turn == 1 { 0x4460 } else if turn == 2 { 0x0E80 } else { 0xC440 }
+}
+
+@overflow(wrap)
+priv fn fits(s: [i32], turn: i32, x: i32, y: i32) -> bool {
+    let m: i32 = shape(get(s, 2), turn)
+    let i: i32 = 0
+    while i < 16 {
+        if (m >> (15 - i) & 1) != 0 {
+            let a: i32 = x + i % 4
+            let b: i32 = y + i / 4
+            if a < 0 || a > 9 || b > 16 { return false }
+            if b >= 0 && get(s, 16 + b * 10 + a) != 0 { return false }
+        }
+        i = i + 1
+    }
+    true
+}
+
+// The piece stays where it is. Full rows go, and the next piece comes. True if there is no room for it.
+@overflow(wrap)
+priv fn settle(mut s: [i32], luck: u32) -> bool {
+    let m: i32 = shape(get(s, 2), get(s, 3))
+    let i: i32 = 0
+    while i < 16 {
+        let b: i32 = get(s, 5) + i / 4
+        if (m >> (15 - i) & 1) != 0 && b >= 0 { set(mut s, 16 + b * 10 + get(s, 4) + i % 4, 1 + get(s, 2)) }
+        i = i + 1
+    }
+    let gone: i32 = 0
+    let row: i32 = 16
+    while row >= 0 {
+        let full: bool = true
+        i = 0
+        while i < 10 {
+            if get(s, 16 + row * 10 + i) == 0 { full = false }
+            i = i + 1
+        }
+        if full {
+            gone = gone + 1
+            i = row * 10 + 9
+            while i >= 0 {
+                set(mut s, 16 + i, if i >= 10 { get(s, 6 + i) } else { 0 })
+                i = i - 1
+            }
+        } else {
+            row = row - 1
+        }
+    }
+    set(mut s, 8, get(s, 8) + gone)
+    set(mut s, 1, get(s, 1) + (if gone == 0 { 1 } else if gone == 1 { 10 } else if gone == 2 { 30 } else if gone == 3 { 50 } else { 80 }))
+    set(mut s, 2, get(s, 7))
+    set(mut s, 7, pick(luck, 7, 7))
+    set(mut s, 3, 0)
+    set(mut s, 4, 3)
+    set(mut s, 5, -1)
+    !fits(s, 0, 3, -1)
+}
+
+@overflow(wrap)
+priv fn block(mut page: [u8], x: i32, y: i32, piece: i32) {
+    dot(mut page, x, y, 91, 9 + piece % 6)
+    dot(mut page, x + 1, y, 93, 9 + piece % 6)
+}
+
+@overflow(wrap)
+priv fn blocks(mut s: [i32], mut page: [u8], key: i32, luck: u32) -> u32 {
+    let over: u32 = 0
+    if get(s, 0) == 0 {
+        set(mut s, 0, 1)
+        set(mut s, 2, pick(luck, 8, 7))
+        set(mut s, 7, pick(luck, 9, 7))
+        set(mut s, 4, 3)
+        set(mut s, 5, -1)
+    }
+    let x: i32 = get(s, 4)
+    let y: i32 = get(s, 5)
+    let turn: i32 = get(s, 3)
+    if key == 3 && fits(s, turn, x - 1, y) { x = x - 1 }
+    if key == 4 && fits(s, turn, x + 1, y) { x = x + 1 }
+    if key == 1 {
+        let t: i32 = (turn + 1) & 3
+        // Against a wall, a turn may push the piece one place aside.
+        if fits(s, t, x, y) { turn = t } else if fits(s, t, x - 1, y) { turn = t; x = x - 1 } else if fits(s, t, x + 1, y) { turn = t; x = x + 1 }
+    }
+    let wait: i32 = get(s, 6) + 1
+    let slow: i32 = 11 - get(s, 8) / 5
+    if slow < 2 { slow = 2 }
+    let fall: bool = wait >= slow || key == 2
+    if key == 5 {
+        while fits(s, turn, x, y + 1) { y = y + 1 }
+        fall = true
+    }
+    if fall { wait = 0 }
+    set(mut s, 6, wait)
+    set(mut s, 3, turn)
+    set(mut s, 4, x)
+    set(mut s, 5, y)
+    if fall {
+        if fits(s, turn, x, y + 1) { set(mut s, 5, y + 1) } else if settle(mut s, luck) { over = 1 }
+    }
+    let i: i32 = 0
+    while i < 170 {
+        let v: i32 = get(s, 16 + i)
+        if v != 0 { block(mut page, 4 + i % 10 * 2, i / 10, v - 1) } else { dot(mut page, 5 + i % 10 * 2, i / 10, 46, 8) }
+        i = i + 1
+    }
+    i = 0
+    while i < 17 {
+        dot(mut page, 3, i, 124, 20 + i / 2)
+        dot(mut page, 24, i, 124, 20 + i / 2)
+        i = i + 1
+    }
+    let m: i32 = shape(get(s, 2), get(s, 3))
+    let next: i32 = shape(get(s, 7), 0)
+    i = 0
+    while i < 16 {
+        if (m >> (15 - i) & 1) != 0 { block(mut page, 4 + (get(s, 4) + i % 4) * 2, get(s, 5) + i / 4, get(s, 2)) }
+        if (next >> (15 - i) & 1) != 0 { block(mut page, 30 + i % 4 * 2, 3 + i / 4, get(s, 7)) }
+        i = i + 1
+    }
+    number(mut page, 36, 9, get(s, 8), 15)
+    over
+}
+
+// One step of a game: 0 snake, 1 hop, 2 the one with the numbers, 3 blocks. Returns 1 when it is over.
+@export("play_step") @overflow(wrap)
+pub fn play_step(game: u32, mut s: [i32], mut page: [u8], key: u32, luck: u32) -> u32 {
+    if s.len() < 512 || page.len() < 1462 { return 1 }
+    let k: i32 = 0
+    while k < 731 {
+        page[(k * 2).to_u64()] = 32
+        page[(k * 2 + 1).to_u64()] = 15
+        k = k + 1
+    }
+    let pressed: i32 = (key & 7).to_i32()
+    if game == 0 { snake(mut s, mut page, pressed, luck) } else if game == 1 { hop(mut s, mut page, pressed, luck) } else if game == 2 { tiles(mut s, mut page, pressed, luck) } else { blocks(mut s, mut page, pressed, luck) }
+}
