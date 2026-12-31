@@ -19,7 +19,7 @@ for o in at: v, = struct.unpack_from('<I', code, o - 0x40); struct.pack_into('>I
 flat = b'bFLT' + struct.pack('>IIIIIIIIIII', 4, 0x40, n, n, n, 8192, n, len(at), 1, 0, 0).ljust(60, b'\0') + bytes(code) + b''.join(struct.pack('>I', o - 0x40) for o in at)
 print('rice program:', len(flat), 'bytes')
 img = bytearray(open(here + '/../linux/Image', 'rb').read()); a = img.find(b'070701'); files, e = cpio.read(img, a)
-drop = {'root/room', 'root/coremark', 'root/hello_linux', 'root/pi', 'etc/protocols', 'etc/services', 'etc/inittab', 'etc/issue', 'etc/init.d/rcK', 'etc/init.d/rcS', 'etc/init.d', 'init', 'etc/fstab'}
+drop = {'root/room', 'root/coremark', 'root/hello_linux', 'root/pi', 'etc/protocols', 'etc/services', 'etc/inittab', 'etc/issue', 'etc/init.d/rcK', 'etc/init.d/rcS', 'etc/init.d', 'init', 'etc/fstab', 'etc/os-release', 'usr/lib/os-release'}
 files = [f for f in files if f['name'] not in drop and not f['name'].startswith('etc/network')]
 def add(name, data, mode=0o100644):
     files[:] = [f for f in files if f['name'] != name]
@@ -29,5 +29,5 @@ for n_ in 'fetch donut rain life clock menu'.split(): add('bin/' + n_, b'rice', 
 for n_ in 'reboot poweroff'.split(): add('sbin/' + n_, b'../bin/rice', 0o120777)
 add('etc/hostname', 'grain\n')
 add('etc/profile', "export PS1='\\[\\e[1;35m\\]grain\\[\\e[0m\\] \\[\\e[1;34m\\]\\w\\[\\e[0m\\] \\[\\e[1;32m\\]>\\[\\e[0m\\] '\n")
-new = cpio.write(files); assert len(new) <= e - a, (len(new), e - a)
+new = cpio.write(cpio.arrange(files, a)); assert len(new) <= e - a, (len(new), e - a)
 print('first disk:', len(new), 'of', e - a, 'bytes'); img[a:e] = new.ljust(e - a, b'\0'); open(here + '/../linux/Image.grain', 'wb').write(img)

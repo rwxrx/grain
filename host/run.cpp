@@ -9,6 +9,7 @@ static std::vector<uint8_t> image, card(vm::RAM); static std::string keys; stati
 static uint32_t rawEnd = 0; static long zip = 0;
 namespace vm {
 void store(int p, const uint8_t *f) { memcpy(&card[p * PAGE], f, PAGE); }
+void leave(int, const uint8_t *) {}
 void fetch(int p, uint8_t *t) { memcpy(t, &card[p * PAGE], PAGE); }
 bool original(int p, uint8_t *t) { if (p * PAGE >= image.size()) return false; ++zip; memcpy(t, &image[p * PAGE], PAGE); return true; }
 const uint8_t *direct(int p) { return (p + 1) * PAGE <= rawEnd ? &image[p * PAGE] : nullptr; }
@@ -19,7 +20,9 @@ uint32_t micros32() { return clockUs; }
 }
 static vm::Machine m;
 int main(int ac, char **av) {
-  FILE *f = fopen(av[1], "rb"); image.resize(vm::RAM); image.resize((fread(image.data(), 1, vm::RAM, f) + 4095) & ~4095u); fclose(f);
+  if (ac < 5) { fprintf(stderr, "run Image frames \"keys\" seconds\n"); return 1; }
+  FILE *f = fopen(av[1], "rb"); if (!f) { perror(av[1]); return 1; }
+  image.resize(vm::RAM); image.resize((fread(image.data(), 1, vm::RAM, f) + 4095) & ~4095u); fclose(f);
   while (memcmp(&image[rawEnd], "070701", 6)) ++rawEnd; rawEnd &= ~4095u; // the kernel ends where the first disk starts
   int frames = atoi(av[2]); keys = av[3]; for (size_t i; (i = keys.find("\\n")) != keys.npos;) keys.replace(i, 2, "\n"); double secs = atof(av[4]);
   std::vector<uint8_t> mem(frames * 4096); dt = (vm::RAM - sizeof DEVICE_TREE - 256) & ~7u; m.begin(mem.data(), frames, dt);

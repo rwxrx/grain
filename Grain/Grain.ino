@@ -15,6 +15,7 @@
 #include "desk.h"
 #include "devicetree.h"
 #include "kernel.h"
+#include "squeeze.h"
 #include "vm.h"
 
 constexpr int PIN_BUTTON = 9, PIN_LED = 8, SD_CS = 4;
@@ -41,8 +42,13 @@ static uint32_t cardReads, cardWrites, cardUs, cardErrors; static uint8_t lights
 static uint32_t sectorOf(int page) { return swapAt[page / pagesPerPiece] + page % pagesPerPiece * 8; }
 static uint8_t *moving; // one page that the card's wires can reach
 namespace vm {
-void store(int page, const uint8_t *from) { const uint32_t t = micros(); memcpy(moving, from, PAGE); if (disk_write(0, moving, sectorOf(page), 8)) ++cardErrors; ++cardWrites; lights |= 2; cardUs += micros() - t; }
-void fetch(int page, uint8_t *to) { const uint32_t t = micros(); if (disk_read(0, moving, sectorOf(page), 8)) ++cardErrors; memcpy(to, moving, PAGE); ++cardReads; lights |= 1; cardUs += micros() - t; }
+static Squeezer squeezer;
+void store(int page, const uint8_t *from) { squeezer.put(page, from); }
+void leave(int page, const uint8_t *from) { squeezer.leave(page, from); }
+void fetch(int page, uint8_t *to) { squeezer.get(page, to); }
+bool stale(int page) { return machine.state[page] & Machine::DIRTY; }
+void cardWrite(int page, const uint8_t *from) { const uint32_t t = micros(); if (from != moving) memcpy(moving, from, PAGE); if (disk_write(0, moving, sectorOf(page), 8)) ++cardErrors; ++cardWrites; lights |= 2; cardUs += micros() - t; }
+void cardRead(int page, uint8_t *to) { const uint32_t t = micros(); if (disk_read(0, moving, sectorOf(page), 8)) ++cardErrors; memcpy(to, moving, PAGE); ++cardReads; lights |= 1; cardUs += micros() - t; }
 const uint8_t *direct(int page) { return page < KERNEL_PAGES ? (const uint8_t *)KERNEL + page * PAGE : nullptr; }
 static tinfl_decompressor unpacker;
 bool original(int page, uint8_t *to) {
@@ -51,6 +57,8 @@ bool original(int page, uint8_t *to) {
   if (tinfl_decompress(&unpacker, (const uint8_t *)REST + REST_AT[i], &in, to, to, &out, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) != TINFL_STATUS_DONE) ++cardErrors;
   return true;
 }
+void imagePage(int page, uint8_t *to) { original(page, to); }
+int sameAs(uint32_t h1, uint32_t h2) { for (int i = 0; i < REST_PAGES; ++i) if (PRINTS[i][0] == h1 && PRINTS[i][1] == h2) return KERNEL_PAGES + i; return -1; }
 uint32_t micros32() { return micros(); }
 }
 
@@ -156,7 +164,10 @@ static bool openCard() {
 }
 
 static void startLinux() {
-  static uint8_t *memory; static int frames;
+  static uint8_t *memory, *ring, *spare; static int frames; constexpr int RING = 48 << 10;
+  if (!ring) ring = (uint8_t *)malloc(RING), spare = (uint8_t *)malloc(3072);
+  if (!ring || !spare) stop("not enough memory");
+  vm::squeezer.begin(ring, RING, spare, moving);
   if (!memory) for (frames = 110; frames > 40 && !(memory = (uint8_t *)heap_caps_aligned_alloc(4, frames * vm::PAGE, MALLOC_CAP_8BIT)); --frames) {}
   if (memory && heap_caps_get_free_size(MALLOC_CAP_8BIT) < 20000) { free(memory); frames -= 6; memory = (uint8_t *)heap_caps_aligned_alloc(4, frames * vm::PAGE, MALLOC_CAP_8BIT); }
   if (!memory) stop("not enough memory");
@@ -186,7 +197,7 @@ void loop() {
   if (!bootMs && prompt) bootMs = millis();
   while (Serial.available() && (uint8_t)(keyIn + 1) != keyOut) {
     const int c = Serial.read();
-    if (c == 0x01) { char s[220]; snprintf(s, sizeof s, "\r\n{\"app\":\"grain\",\"boot_ms\":%lu,\"ms\":%lu,\"minstr\":%lu,\"mips10\":%lu,\"reads\":%lu,\"writes\":%lu,\"card_ms\":%lu,\"paint_ms\":%lu,\"errors\":%lu,\"faults\":%lu,\"heap\":%lu}\r\n", bootMs, millis(), (uint32_t)(instructions() / 1000000), mips10, cardReads, cardWrites, cardUs / 1000, paintUs / 1000, cardErrors, machine.faults, (uint32_t)ESP.getFreeHeap()); for (char *p = s; *p; ++p) usbPut(*p); }
+    if (c == 0x01) { char s[320]; snprintf(s, sizeof s, "\r\n{\"app\":\"grain\",\"boot_ms\":%lu,\"ms\":%lu,\"minstr\":%lu,\"mips10\":%lu,\"reads\":%lu,\"writes\":%lu,\"card_ms\":%lu,\"paint_ms\":%lu,\"errors\":%lu,\"faults\":%lu,\"blank\":%lu,\"flash\":%lu,\"squeezed\":%lu,\"unsqueezed\":%lu,\"heap\":%lu}\r\n", bootMs, millis(), (uint32_t)(instructions() / 1000000), mips10, cardReads, cardWrites, cardUs / 1000, paintUs / 1000, cardErrors, machine.faults, vm::squeezer.blanks, vm::squeezer.copies, vm::squeezer.squeezed, vm::squeezer.fromRing, (uint32_t)ESP.getFreeHeap()); for (char *p = s; *p; ++p) usbPut(*p); }
     else if (c == 0x0E) nextShow();   // Ctrl-N, like a tap
     else if (c == 0x14) nextTheme(); // Ctrl-T, like holding the button
     else { keys[keyIn++] = c == '\r' ? '\n' : c; if (c == '\r' || c == '\n') prompt = false; }
