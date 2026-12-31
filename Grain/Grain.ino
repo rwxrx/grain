@@ -134,7 +134,7 @@ static void nextShow() {
   static const char *const show[] = {"donut\n", "blood\n", "rain\n", "life\n", "clock\n", "fetch\n"}; static int next = 0;
   if (!bootMs || waiting) return;
   if (!prompt) type("q");
-  waiting = show[next]; waitingSince = millis(); next = (next + 1) % 5;
+  waiting = show[next]; waitingSince = millis(); next = (next + 1) % 6;
 }
 static void nextTheme() { setTheme(theme + 1); prefs.putInt("theme", theme); }
 static void button() {

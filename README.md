@@ -38,8 +38,8 @@ a second on the board. The code is in `blood/liquid/liquid.blood`. A little C in
 when you press a key.
 
 Blood also does a job you can't see: `blood/squeeze.blood` keeps Linux's memory off the slow SD card
-([Speed](#speed)). The rest is C++ and C, as in [the public Grain](https://github.com/rwxrx/grain). This repo is a
-private experiment.
+([Speed](#speed)). The rest is C++ and C, as on [the main branch](../../tree/main). This branch is an
+experiment.
 
 ## Themes
 Tokyo Night, Catppuccin, Gruvbox, Nord and Rice Paddy. Hold the button for the next one.
@@ -47,7 +47,7 @@ Tokyo Night, Catppuccin, Gruvbox, Nord and Rice Paddy. Hold the button for the n
 ![Four of the themes, with the menu and the donut](docs/desktop.png)
 
 ## Install
-You need the board and an SD card (FAT32). This version has no downloads, so build the files first
+You need the board and an SD card (FAT32). This branch has no downloads, so build the files first
 (see [Build](#build)).
 
 - **With [M5Launcher](https://github.com/bmorcelli/Launcher):** copy `grain.bin` to the SD card and
@@ -74,12 +74,11 @@ Files you make inside Linux are gone when it restarts.
 ## Speed
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, next version 21.6, Blood build 21.6. SD card reads and writes while starting: 3589, 1581 and 1585. Opening the menu: 2.1 seconds, 1.3 and 1.3.">
+  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood build 21.6. SD card reads and writes while starting: 3589, 1581 and 1585. Opening the menu: 2.1 seconds, 1.3 and 1.3.">
 </picture>
 
-Linux's memory does not fit in the chip, so Grain keeps most of it on the SD card. v1.0.0 spends half of its start
-waiting for that card. The next version, not released yet, squeezes memory to keep more of it in the chip, and starts
-about 7 seconds sooner.
+Linux's memory does not fit in the chip, so Grain keeps most of it on the SD card. v1.0.0 spent half of its start
+waiting for that card. v1.1.0 squeezes memory to keep more of it in the chip, and starts about 7 seconds sooner.
 
 [The benchmark page](docs/benchmark.md) has the separate runs, details of each build, and how to test your own board.
 
@@ -102,7 +101,7 @@ It worked, and it made the C++ better too:
   is about twice as fast.
 - **It keeps up.** Grain is just as quick with either one. Timed alone, Blood's squeezer is 4 to 6% behind the C++.
 
-This repo uses the Blood squeezer. The next public version uses the C++ one.
+This branch uses the Blood squeezer. `main` and the releases use the C++ one.
 
 ## How it works
 - `Grain/vm.h` is a RISC-V computer in one file. Its memory is cut into 4 KB pages. About 67 are in RAM,
