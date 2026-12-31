@@ -118,6 +118,12 @@ static void usbPump() {
   uint8_t b[64]; int n = 0; while (n < 63 && usbOut != usbIn) b[n++] = usb[usbOut], usbOut = (usbOut + 1) % sizeof usb;
   usb_serial_jtag_ll_write_txfifo(b, n); usb_serial_jtag_ll_txfifo_flush();
 }
+// A key sent while the board was still starting is left in the USB hardware, because the library forgets that it
+// came. Nothing more can arrive until it is read, not even after a restart, so read it and throw it away.
+static void usbUnblock() {
+  uint8_t old[64]; usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_OUT_RECV_PKT);
+  usb_serial_jtag_ll_read_rxfifo(old, sizeof old); usb_serial_jtag_ll_ena_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_OUT_RECV_PKT);
+}
 namespace vm {
 void output(char c) {
   static const char mark[] = "\33[1;32m>"; static uint8_t at = 0; at = c == mark[at] ? at + 1 : c == mark[0]; if (at == sizeof mark - 1) prompt = true, at = 0;
@@ -224,7 +230,7 @@ static void startLinux() {
 
 void setup() {
   pinMode(SD_CS, OUTPUT); digitalWrite(SD_CS, HIGH); pinMode(PIN_BUTTON, INPUT_PULLUP); attachInterrupt(PIN_BUTTON, onPress, FALLING);
-  Serial.begin(115200); moving = (uint8_t *)heap_caps_malloc(vm::PAGE, MALLOC_CAP_DMA);
+  Serial.begin(115200); usbUnblock(); moving = (uint8_t *)heap_caps_malloc(vm::PAGE, MALLOC_CAP_DMA);
   prefs.begin("grain", false); screen.init(); screen.setRotation(3); screen.setBrightness(0);
   strcpy(desk.left, "grain"); desk.term.begin(); setTheme(prefs.getInt("theme", 0)); screen.setBrightness(200);
   say("\33[95mgrain\33[0m, the smallest rice\n\n"); paintText();
