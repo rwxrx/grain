@@ -17,7 +17,7 @@ int main(int ac, char **av) {
     script.insert({atof(s.c_str()), k}); s = e == s.npos ? "" : s.substr(e + 1); }
   f = fopen(av[3], "wb"); const double secs = atof(av[4]); const int frames = 85;
   std::vector<uint8_t> mem(frames * 4096); dt = (vm::RAM - sizeof DEVICE_TREE - 256) & ~7u; m.begin(mem.data(), frames, dt);
-  static uint8_t tree[sizeof DEVICE_TREE]; memcpy(tree, DEVICE_TREE, sizeof tree); uint32_t *q = (uint32_t *)tree; q[0x13c / 4] = __builtin_bswap32(dt); for (size_t i = 0; i < sizeof DEVICE_TREE; ++i) m.poke(dt + i, tree[i]);
+  static uint8_t tree[sizeof DEVICE_TREE]; memcpy(tree, DEVICE_TREE, sizeof tree); uint32_t *q = (uint32_t *)tree; q[DEVICE_TREE_MEMORY / 4] = __builtin_bswap32(dt); for (int i = 0; i < DEVICE_TREE_SEED_SIZE; ++i) tree[DEVICE_TREE_SEED + i] = i * 37 + 11; for (size_t i = 0; i < sizeof DEVICE_TREE; ++i) m.poke(dt + i, tree[i]);
   int look = 0; d.theme(0); d.term.begin(); strcpy(d.left, "grain"); size_t shown = 0; uint32_t start = 0, next = 0, second = 0, reads = 0, writes = 0; uint64_t before = 0;
   while (!start || clockUs - start < secs * 1e6) {
     clockUs += m.run(1024) == vm::Machine::ASLEEP ? 1000 : 340;

@@ -1,16 +1,26 @@
-// Runs Grain on a computer with the board's memory sizes.  run Image frames "keys" seconds
+// Runs Grain on a computer with the board's memory sizes.  run Image frames "keys" seconds [ring KB]
+// Pages go through the same squeezer and to a pretend card. Every page that comes back is compared.
 #include "../Grain/vm.h"
 #include "../Grain/devicetree.h"
+#include "../Grain/squeeze.h"
+#include "pack.h"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
 static std::vector<uint8_t> image, card(vm::RAM); static std::string keys; static size_t used; static uint32_t clockUs; static std::string out; static uint32_t dt;
-static uint32_t rawEnd = 0; static long zip = 0;
+static uint32_t rawEnd = 0; static long zip = 0, reads, writes, wrong; static double cardMs; static std::vector<uint32_t> prints;
+static vm::Machine m; static vm::Squeezer squeezer;
 namespace vm {
-void store(int p, const uint8_t *f) { memcpy(&card[p * PAGE], f, PAGE); }
-void leave(int, const uint8_t *) {}
-void fetch(int p, uint8_t *t) { memcpy(t, &card[p * PAGE], PAGE); }
+static uint8_t held[RAM]; // what each page was when it was put away
+void store(int p, const uint8_t *f) { memcpy(&held[p * PAGE], f, PAGE); squeezer.put(p, f); }
+void leave(int p, const uint8_t *f) { if (memcmp(&held[p * PAGE], f, PAGE)) ++wrong; squeezer.leave(p, f); }
+void fetch(int p, uint8_t *t) { squeezer.get(p, t); if (memcmp(&held[p * PAGE], t, PAGE)) ++wrong; }
+bool stale(int p) { return m.state[p] & Machine::DIRTY; }
+void cardWrite(int s, const uint32_t *f, int n) { ++writes; cardMs += 2.9 + n * .25; memcpy(&card[s * 512], f, n * 512); } // about what the board takes
+void cardRead(int s, uint32_t *t, bool squeezed) { ++reads; memcpy(t, &card[s * 512], 512); const int n = squeezed ? Squeezer::sectors(*t) : 8; if (s % 8 + n > 8) ++wrong; memcpy(t, &card[s * 512], n * 512); cardMs += .35 + n * .25; }
+int sameAs(uint32_t a, uint32_t b) { for (size_t i = 0; i < prints.size(); i += 2) if (prints[i] == a && prints[i + 1] == b) return i / 2; return -1; }
+void imagePage(int i, uint8_t *t) { ++zip; memcpy(t, &image[rawEnd + i * PAGE], PAGE); }
 bool original(int p, uint8_t *t) { if (p * PAGE >= image.size()) return false; ++zip; memcpy(t, &image[p * PAGE], PAGE); return true; }
 const uint8_t *direct(int p) { return (p + 1) * PAGE <= rawEnd ? &image[p * PAGE] : nullptr; }
 void output(char c) { out += c; }
@@ -18,22 +28,24 @@ bool inputReady() { return used < keys.size() && out.find("\33[1;32m>") != out.n
 int input() { return inputReady() ? (uint8_t)keys[used++] : -1; }
 uint32_t micros32() { return clockUs; }
 }
-static vm::Machine m;
 int main(int ac, char **av) {
   if (ac < 5) { fprintf(stderr, "run Image frames \"keys\" seconds\n"); return 1; }
   FILE *f = fopen(av[1], "rb"); if (!f) { perror(av[1]); return 1; }
   image.resize(vm::RAM); image.resize((fread(image.data(), 1, vm::RAM, f) + 4095) & ~4095u); fclose(f);
   while (memcmp(&image[rawEnd], "070701", 6)) ++rawEnd; rawEnd &= ~4095u; // the kernel ends where the first disk starts
+  for (size_t p = rawEnd; p < image.size(); p += 4096) { uint32_t a = 0x811c9dc5u, b = 7, w; for (int i = 0; i < 4096; i += 4) memcpy(&w, &image[p + i], 4), a = (a ^ w) * 0x01000193u, a ^= a >> 15, b = (b << 5 | b >> 27) + w; prints.push_back(a); prints.push_back(b); }
+  static uint32_t ring[12288], spare[768], whole[1024]; squeezer.begin((uint8_t *)ring, (ac > 5 ? atoi(av[5]) : 48) << 10, (uint8_t *)spare, (uint8_t *)whole);
   int frames = atoi(av[2]); keys = av[3]; for (size_t i; (i = keys.find("\\n")) != keys.npos;) keys.replace(i, 2, "\n"); double secs = atof(av[4]);
   std::vector<uint8_t> mem(frames * 4096); dt = (vm::RAM - sizeof DEVICE_TREE - 256) & ~7u; m.begin(mem.data(), frames, dt);
-  static uint8_t tree[sizeof DEVICE_TREE]; memcpy(tree, DEVICE_TREE, sizeof tree); uint32_t *q = (uint32_t *)tree; q[0x13c / 4] = __builtin_bswap32(dt); for (size_t i = 0; i < sizeof DEVICE_TREE; ++i) m.poke(dt + i, tree[i]);
+  static uint8_t tree[sizeof DEVICE_TREE]; memcpy(tree, DEVICE_TREE, sizeof tree); uint32_t *q = (uint32_t *)tree; q[DEVICE_TREE_MEMORY / 4] = __builtin_bswap32(dt); for (int i = 0; i < DEVICE_TREE_SEED_SIZE; ++i) tree[DEVICE_TREE_SEED + i] = i * 37 + 11; for (size_t i = 0; i < sizeof DEVICE_TREE; ++i) m.poke(dt + i, tree[i]);
   uint64_t n = 0; bool told = false; double asleep = 0;
   while (clockUs < secs * 1e6) {
     auto r = m.run(1024); clockUs += r == vm::Machine::ASLEEP ? 1000 : 340; if (r == vm::Machine::ASLEEP) asleep += 1e-3; n = (uint64_t)m.cpu.cycleh << 32 | m.cpu.cycle;
     if (r == vm::Machine::POWER_OFF || r == vm::Machine::RESTART) { printf("stopped %d\n", r); break; }
-    if (!told && out.find("\33[1;32m>") != out.npos) { told = true; fprintf(stderr, "prompt after %.1fM instructions: %u card reads, %u card writes, %ld unpacked, %u faults, asleep %.1f s\n", n / 1e6, m.fetches, m.stores, zip, m.faults, asleep); }
+    if (!told && out.find("\33[1;32m>") != out.npos) { told = true; fprintf(stderr, "prompt after %.1fM instructions: %ld card reads, %ld card writes, about %.1f s of card, %ld unpacked, %u faults, asleep %.1f s\n", n / 1e6, reads, writes, cardMs / 1e3, zip, m.faults, asleep); }
     if (out.find("Kernel panic") != out.npos) { out += "\n!!"; break; }
   }
-  fprintf(stderr, "end: %.1fM instructions, %u reads, %u writes, %u faults\n", n / 1e6, m.fetches, m.stores, m.faults);
+  fprintf(stderr, "end: %.1fM instructions, %ld reads, %ld writes, about %.1f s of card, %u faults\n", n / 1e6, reads, writes, cardMs / 1e3, m.faults);
+  if (wrong || squeezer.damaged) { printf("%ld pages came back wrong, %u damaged\n", wrong, squeezer.damaged); return 1; }
   fwrite(out.data(), 1, out.size(), stdout);
 }

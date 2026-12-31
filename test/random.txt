@@ -1,1 +1,1 @@
-b496d91378427074, last cause 0, 47770 stores
+b4dfc2d2267ec97d, last cause 5, 79557 stores
