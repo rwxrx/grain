@@ -55,7 +55,11 @@ void cardRead(int sector, uint32_t *to, bool squeezed) {
   if (squeezed ? !sd_read_part(0, (uint8_t *)to, sectorOf(sector), 8 - sector % 8, [](const uint8_t *first) { return Squeezer::sectors(*(const uint32_t *)first); }) : disk_read(0, (uint8_t *)to, sectorOf(sector), 8) != RES_OK) ++cardErrors;
   cardUs += micros() - t;
 }
-const uint8_t *direct(int page) { return page < KERNEL_PAGES ? (const uint8_t *)KERNEL + page * PAGE : nullptr; }
+const uint8_t *direct(int page) {
+  if (page < KERNEL_PAGES) return (const uint8_t *)KERNEL + page * PAGE;
+  const int i = page - KERNEL_PAGES; return i < REST_PAGES && PLAIN_AT[i] != 255 ? (const uint8_t *)PLAIN + PLAIN_AT[i] * PAGE : nullptr;
+}
+const uint8_t *same(int page) { const int i = squeezer.image(page); return i < 0 ? nullptr : direct(i); }
 static tinfl_decompressor unpacker;
 bool original(int page, uint8_t *to) {
   const int i = page - KERNEL_PAGES; if (i < 0 || i >= REST_PAGES || REST_AT[i] == REST_AT[i + 1]) return false;
@@ -63,7 +67,7 @@ bool original(int page, uint8_t *to) {
   if (tinfl_decompress(&unpacker, (const uint8_t *)REST + REST_AT[i], &in, to, to, &out, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) != TINFL_STATUS_DONE) ++cardErrors;
   return true;
 }
-void imagePage(int page, uint8_t *to) { original(page, to); }
+void imagePage(int page, uint8_t *to) { if (const uint8_t *d = direct(page)) memcpy(to, d, PAGE); else original(page, to); }
 int sameAs(uint32_t h1, uint32_t h2) { for (int i = 0; i < REST_PAGES; ++i) if (PRINTS[i][0] == h1 && PRINTS[i][1] == h2) return KERNEL_PAGES + i; return -1; }
 uint32_t micros32() { return micros(); }
 }

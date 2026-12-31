@@ -21,7 +21,8 @@ void store(int page, const uint8_t *from); // put a page away
 void fetch(int page, uint8_t *to);         // bring it back
 void leave(int page, const uint8_t *from); // a page that was put away before leaves RAM unchanged
 bool original(int page, uint8_t *to);      // fill in a page as it is at power-on; false if it is empty
-const uint8_t *direct(int page);           // where a page can be read without copying, or null
+const uint8_t *direct(int page);           // where a page can be read as it is at power-on without copying, or null
+const uint8_t *same(int page);             // the same for a page that was put away
 void output(char c);                       // Linux printed this
 int input();                               // the next key, or -1
 bool inputReady();
@@ -78,7 +79,7 @@ private:
       rd[page] = f; if (s & DIRTY) wr[page] = f;
       return f;
     }
-    if (!(s & STORED) && !write) if (const uint8_t *d = direct(page)) return rd[page] = d;
+    if (!write) if (const uint8_t *d = s & STORED ? same(page) : direct(page)) return rd[page] = d;
     uint8_t *f = frames + takeFrame(page) * PAGE;
     if (s & STORED) { fetch(page, f); ++fetches; }
     else if (const uint8_t *d = direct(page)) memcpy(f, d, PAGE);

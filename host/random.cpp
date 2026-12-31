@@ -9,7 +9,7 @@
 static std::vector<uint8_t> card(vm::RAM); static uint32_t s = 7;
 static uint32_t rnd() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
 namespace vm { void store(int p, const uint8_t *f) { memcpy(&card[p * PAGE], f, PAGE); } void leave(int, const uint8_t *) {} void fetch(int p, uint8_t *t) { memcpy(t, &card[p * PAGE], PAGE); }
-bool original(int, uint8_t *) { return false; } const uint8_t *direct(int) { return nullptr; } void output(char) {} int input() { return -1; } bool inputReady() { return false; } uint32_t micros32() { return 0; } }
+bool original(int, uint8_t *) { return false; } const uint8_t *direct(int) { return nullptr; } const uint8_t *same(int) { return nullptr; } void output(char) {} int input() { return -1; } bool inputReady() { return false; } uint32_t micros32() { return 0; } }
 static vm::Machine m; static uint8_t mem[24 * 4096];
 int main() {
   uint64_t h = 1469598103934665603ull; const uint32_t odd[8] = {0, 1, ~0u, 0x80000000u, 0x7fffffff, 2, 0xfffffffe, 0x8000};

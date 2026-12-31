@@ -59,6 +59,9 @@ public:
     } else ++damaged; // never put away
   }
 
+  // Which page of the image this one is the same as, or -1
+  int image(int page) const { const uint32_t at = where[page]; return at >= IMAGE && at < BLANK ? at - IMAGE : -1; }
+
   static int sectors(uint32_t first) { const int n = ((first & 0xffff) + 1 + 127) / 128; return n > 8 ? 8 : n; }
 
 private:
