@@ -43,9 +43,10 @@ branch is an experiment, and has things that `main` and the releases do not: the
 
 ## Menu
 Tap the BOOT button, or type `menu`. The board's one button is enough for all of it: tap for the next line, hold to
-choose. The last line always goes back. On a keyboard, use the arrows, Enter and Q.
+choose. The last line always goes back. On a keyboard, use the arrows, Enter and Q. In the
+list of programs, a letter jumps to the next name that starts with it.
 
-![The menu, snake, 2048, blocks, the fire and the stats page, each in a theme](docs/menu.png)
+![The menu, the list of programs, 2048, blocks, the fire and the stats page, in different themes](docs/menu.png)
 
 | | |
 |---|---|
@@ -55,12 +56,13 @@ choose. The last line always goes back. On a keyboard, use the arrows, Enter and
 | **Tools** | `calc`, `timer`, `stopwatch`, `dice`, and `stats` for what the board is doing right now |
 | **Looks** | Theme, screen brightness, and the color of the light |
 | **System** | What is running, how much memory is in use, Linux's messages, restart |
+| **Programs** | All 129 of them, with a few words on each. Run one as it is, or type what should follow its name |
 
 All of these can be typed too: `snake`, `calc 12.5*3`, `timer 5` (minutes), `theme nord`, `bright 50`, `view notes.txt`.
 `commands` prints the list.
 
-`hop` is made for one button. In `snake` a tap turns right, and in `blocks` it drops the piece. `2048` needs a keyboard. Holding the
-button leaves a game. Best scores are kept on the card.
+`hop` is made for one button. In `snake` a tap turns right, and in `blocks` it drops the piece. `2048` needs a
+keyboard. Holding the button leaves a game. Best scores are kept on the card.
 
 ## Files
 Grain has a folder on the SD card, `/linux/home`. When Linux starts, the files in it are copied to `/root`, which is
@@ -88,7 +90,7 @@ You need the board and an SD card (FAT32). This branch has no downloads, so buil
 (see [Build](#build)).
 
 - **With [M5Launcher](https://github.com/bmorcelli/Launcher):** copy `grain.bin` to the SD card and
-  install it from M5Launcher. It needs about 2.6 MB of free space on the board.
+  install it from M5Launcher. It needs about 2.5 MB of free space on the board.
 - **On its own:** write `grain-full.bin` to address `0x0` with any ESP32 flashing tool.
   **This replaces everything on the board.**
 
@@ -98,7 +100,8 @@ gets power. [launcher/](launcher/) explains it and has a fix for M5Launcher.
 
 ## Use
 - **Tap BOOT** for the [menu](#menu). In a show, a tap leaves it.
-- **Hold BOOT** to choose in the menu, or to leave a game or the editor. Anywhere else, it changes the theme.
+- **Hold BOOT** to choose in the menu, to leave a game or the editor, or to stop a program started from the menu.
+  Anywhere else, it changes the theme.
 - **Type** from a computer over USB, with any serial terminal. Ctrl-N is a tap, Ctrl-B is holding the button, and
   Ctrl-T changes the theme.
 - **`led red`** sets the light on the board, and **`temp`** reads the temperature inside the chip.
@@ -112,7 +115,7 @@ Grain keeps its memory in `/linux/grain.swp` on the card (12 MB) and your files 
 ## Speed
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.4. SD card reads and writes while starting: 3589, 1581 and 823. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
+  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.4. SD card reads and writes while starting: 3589, 1581 and 854. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
 </picture>
 
 Linux's memory does not fit in the chip, so Grain keeps most of it on the SD card. v1.0.0 spent half of its start
@@ -153,13 +156,15 @@ This branch uses the Blood squeezer. `main` and the releases use the C++ one.
 
 ## How it works
 - `Grain/vm.h` is a RISC-V computer in one file. Its memory is cut into 4 KB pages. About 67 are in RAM,
-  and the rest wait on the card. Linux's own code runs straight from the board's flash.
+  and the rest wait on the card.
+- `guest/pack.py` puts Linux in the app. The parts used most are left as they are and run straight from the board's
+  flash. The others are squeezed, and unpacked when they are needed. `host/count.sh` finds out which are which.
 - `Grain/squeeze.h` keeps pages off the card. Blank ones are only remembered, and others are squeezed into
   48 KB of RAM.
 - `Grain/desk.h` draws the desktop. The chip has no room for a copy of the picture, so every piece is
   worked out again whenever it changes.
 - `guest/rice.c` is the first program Linux starts, and also the donut, the rain and the rest. It is
-  63 KB in all, with everything in Blood. The menu, the games' controls and the tools are in `guest/more.h`.
+  66 KB in all, with everything in Blood. The menu, the games' controls and the tools are in `guest/more.h`.
 - `Grain/home.h` is how programs inside Linux reach the card's folder, the screen, the button and the light.
 - `guest/build.py` makes Linux's first disk, and changes four small parts of Linux to make it faster.
 - `Grain/blood.S`, `guest/liquid.S`, `guest/edit.S` and `guest/play.S` are made from the Blood code, so building Grain does not need Blood.
@@ -171,6 +176,7 @@ This branch uses the Blood squeezer. `main` and the releases use the C++ one.
     blood/liquid/to_guest.sh           # only after changing `blood`: the same
     blood/edit/to_guest.sh             # only after changing `edit`: the same
     blood/play/to_guest.sh             # only after changing the games: the same
+    host/count.sh                      # after changing what is on Linux's disk; then build again
     test/run.sh                        # starts Linux in the same engine on your computer
 
 The GIF at the top is made by `host/film.cpp`.
