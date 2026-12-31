@@ -65,8 +65,8 @@ v1.0.0 spent half of its start waiting for it. v1.1.0 avoids the card in three w
 | SHA-256 starts with | `2942402252bb7ba5` | `b6a0efeda625942f` | `fef44e0afc250682` |
 
 The v1.1.0 figures come from a copy built by hand before the release, which is the one in this table. The released
-`grain.bin` was built by GitHub from the same code (2,319,824 bytes, SHA-256 starts with `ddd1ba99e8c63687`). On the
-same board it started in 21.4 s (21.58, 21.59, 21.00).
+`grain.bin` was built by GitHub from the same code (2,319,824 bytes, SHA-256 starts with `7c4929c22cf292ed`). On the
+same board it started in 21.5 s.
 
 All three use the same Linux 6.8.0-rc1 file, esp32 core 4.0.0 and M5GFX 0.3.2.
 
