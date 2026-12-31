@@ -39,7 +39,7 @@ when you press a key.
 
 Three more parts are in Blood: the games ([Menu](#menu)), the text editor ([Files](#files)), and `blood/squeeze.blood`, which keeps Linux's
 memory off the slow SD card ([Speed](#speed)). The rest is C++ and C, as on [the main branch](../../tree/main). This
-branch is an experiment, and has things that `main` and the releases do not: the menu, the games, files that last, and the tools.
+branch is an experiment, and has one thing that `main` does not: `blood` itself. The menu, the games and the tools are the same in both.
 
 ## Menu
 Tap the BOOT button, or type `menu`. The board's one button is enough for all of it: tap for the next line, hold to
@@ -115,13 +115,13 @@ Grain keeps its memory in `/linux/grain.swp` on the card (12 MB) and your files 
 ## Speed
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.4. SD card reads and writes while starting: 3589, 1581 and 854. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
+  <img src="docs/speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.3. SD card reads and writes while starting: 3589, 1581 and 850. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
 </picture>
 
 Linux's memory does not fit in the chip, so Grain keeps most of it on the SD card. v1.0.0 spent half of its start
 waiting for that card. v1.1.0 squeezes memory to keep more of it in the chip, and starts about 7 seconds sooner.
 
-This branch starts in 9.4 seconds. Most of that comes from the C++ and from Linux doing less, not from Blood:
+This branch starts in 9.3 seconds. Most of that comes from the C++ and from Linux doing less, not from Blood:
 
 - **The engine is faster.** The part that imitates a RISC-V chip was reorganized, and copying memory is now done by
   the real chip in one go.

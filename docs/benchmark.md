@@ -10,7 +10,7 @@ Three builds of Grain, timed on the same board with the same SD card on 30 Decem
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="speed-dark.svg">
-  <img src="speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.4. SD card reads and writes while starting: 3589, 1581 and 854. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
+  <img src="speed-light.svg" width="720" alt="Start to prompt: v1.0.0 29.0 seconds, v1.1.0 21.6, Blood branch 9.3. SD card reads and writes while starting: 3589, 1581 and 850. Printing the list of commands: 2.1 seconds, 1.3 and 0.6.">
 </picture>
 
 ## Results
@@ -18,11 +18,11 @@ Averages, with each run in brackets. Lower is better.
 
 | | v1.0.0 | v1.1.0 | Blood branch |
 |---|---|---|---|
-| Start to prompt | **29.0 s** (29.17, 28.81, 28.89) | **21.6 s** (21.83, 21.48, 21.57) | **9.4 s** (9.36, 9.39, 9.35) |
-| Waiting for the SD card | **15.0 s** (15.25, 15.00, 14.80) | **6.8 s** (6.87, 6.80, 6.74) | **2.0 s** (2.02, 2.04, 1.98) |
-| SD card reads and writes | **3589** (3672, 3568, 3528) | **1581** (1593, 1579, 1570) | **854** (851, 859, 853) |
-| List of commands | **2.1 s** (2.31, 2.13, 2.03, 2.17, 2.02) | **1.3 s** (1.40, 1.34, 1.26, 1.30, 1.28) | **0.6 s** (0.59, 0.63, 0.59, 0.59, 0.67) |
-| `ls /bin` | **7.2 s** (7.06, 7.20, 7.08, 7.13, 7.33) | **6.5 s** (6.50, 6.42, 6.40, 6.52, 6.66) | **1.7 s** (1.72, 1.68, 1.66, 1.68, 1.64) |
+| Start to prompt | **29.0 s** (29.17, 28.81, 28.89) | **21.6 s** (21.83, 21.48, 21.57) | **9.3 s** (9.42, 9.25, 9.25) |
+| Waiting for the SD card | **15.0 s** (15.25, 15.00, 14.80) | **6.8 s** (6.87, 6.80, 6.74) | **2.0 s** (2.05, 1.96, 2.00) |
+| SD card reads and writes | **3589** (3672, 3568, 3528) | **1581** (1593, 1579, 1570) | **850** (865, 833, 851) |
+| List of commands | **2.1 s** (2.31, 2.13, 2.03, 2.17, 2.02) | **1.3 s** (1.40, 1.34, 1.26, 1.30, 1.28) | **0.6 s** (0.65, 0.57, 0.59, 0.61, 0.67) |
+| `ls /bin` | **7.2 s** (7.06, 7.20, 7.08, 7.13, 7.33) | **6.5 s** (6.50, 6.42, 6.40, 6.52, 6.66) | **1.7 s** (1.64, 1.76, 1.72, 1.64, 1.60) |
 
 - **Start to prompt** runs from Grain opening to Linux being ready for a command. The two rows below it cover the
   same period.
@@ -33,7 +33,7 @@ Averages, with each run in brackets. Lower is better.
 v1.1.0 starts about 7 seconds sooner than v1.0.0, because it spends 8 seconds less waiting for the card and about
 1 second more on squeezing and other work. The Blood branch saves another 12 seconds: about 5 of them from the card,
 and the rest from a faster engine and less work for Linux. `main` has them too, in C++, and
-starts in 8.9 seconds.
+starts in 8.9 seconds in v1.2.0.
 
 Before the menu and the games were added, the Blood branch started in 9.3 s with 797 trips to the card (commit
 `ca5d980`).
@@ -81,10 +81,10 @@ v1.0.0 spent half of its start waiting for it. v1.1.0 avoids the card in three w
 | | v1.0.0 | v1.1.0 | v1.1.0 with Blood squeezer | Blood branch |
 |---|---|---|---|---|
 | Status | [released](../../../releases/tag/v1.0.0) | [released](../../../releases/tag/v1.1.0) | only for the language test | experiment, on this branch |
-| Source | commit `5f324cd` | v1.0.0 and the changes above | v1.1.0, squeezer in Blood 0.0.26 | commit `dc3e736` |
+| Source | commit `5f324cd` | v1.0.0 and the changes above | v1.1.0, squeezer in Blood 0.0.26 | commit `e4b903c` |
 | Built | by GitHub | by hand | by hand | by hand |
-| `grain.bin` | 2,315,120 bytes | 2,319,872 bytes | 2,319,760 bytes | 2,518,336 bytes |
-| SHA-256 starts with | `2942402252bb7ba5` | `b6a0efeda625942f` | `fef44e0afc250682` | `a2c125c00fea62f1` |
+| `grain.bin` | 2,315,120 bytes | 2,319,872 bytes | 2,319,760 bytes | 2,518,352 bytes |
+| SHA-256 starts with | `2942402252bb7ba5` | `b6a0efeda625942f` | `fef44e0afc250682` | `1b80efc114eeaa1a` |
 
 The v1.1.0 figures come from a copy built by hand before the release, which is the one in this table. The released
 `grain.bin` was built by GitHub from the same code (2,319,824 bytes, SHA-256 starts with `7c4929c22cf292ed`). On the
