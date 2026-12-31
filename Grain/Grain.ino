@@ -263,7 +263,7 @@ void loop() {
     else if (c == 0x0E) tap();        // Ctrl-N, like a tap
     else if (c == 0x02) hold();      // Ctrl-B, like holding the button
     else if (c == 0x14) nextTheme(); // Ctrl-T
-    else { keys[keyIn++] = c == '\r' ? '\n' : c; if (c == '\r' || c == '\n') prompt = false; }
+    else if (bootMs) { keys[keyIn++] = c == '\r' ? '\n' : c; if (c == '\r' || c == '\n') prompt = false; } // before the first prompt, it is only the computer sending back what we print
   }
   if (*desk.term.reply) { type(desk.term.reply); *desk.term.reply = 0; }
   button();
