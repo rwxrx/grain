@@ -78,6 +78,27 @@ The v1.2.0 figures also come from a copy built by hand. The released `grain.bin`
 All of them start from the same Linux 6.8.0-rc1 file, which v1.2.0 then changes in four small places
 (`guest/build.py`). They use esp32 core 4.0.0 and M5GFX 0.3.2.
 
+## After v1.2.0
+`main` now has the menu, the games, the tools and files that last. With all of that, `grain.bin` is 2,512,496 bytes, 76 KB
+smaller than v1.2.0 (commit `5efc167`, built by hand, SHA-256 starts with `95dedc24d33f2658`):
+
+- **The wallpaper** takes 27 KB instead of 55. Eight dots next to each other are nearly always close in shade, so one
+  shade and a few small steps are enough. Unpacked, it is the same dot for dot.
+- **The parts of Linux that are used least** are squeezed, now in its own code too. Unpacking one takes one or two
+  thousandths of a second, so only parts that are rarely needed are chosen. Squeezing another 60 KB made the start 0.35 s
+  longer when it was tried on the Blood branch, so that was not done.
+- **While Linux starts,** the text is drawn 8 times a second instead of 25, which makes up for the time spent unpacking.
+
+There is more to load, so some things take a little longer than in v1.2.0:
+
+| | v1.2.0 | `main` |
+|---|---|---|
+| Start to prompt | 8.9 s | **9.3 s** (9.15, 9.26, 9.32) |
+| Waiting for the SD card | 1.9 s | **2.0 s** (1.96, 2.06, 2.04) |
+| SD card reads and writes | 805 | **850** (823, 867, 861) |
+| List of commands (`menu` in v1.2.0) | 0.4 s | **0.6 s** (0.59, 0.63, 0.59, 0.65, 0.57) |
+| `ls /bin` | 1.3 s | **1.6 s** (1.58, 1.58, 1.62, 1.62, 1.62) |
+
 ## Run it yourself
 The board was a Waveshare ESP32-C6-LCD-1.47 at 160 MHz, with Grain installed next to M5Launcher. Your times will
 depend on your SD card. With Grain open and pyserial installed:
