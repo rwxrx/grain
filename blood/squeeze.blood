@@ -1,0 +1,114 @@
+namespace squeeze
+
+// Grain's page squeezer, in Blood. The C++ one is in Grain/squeeze.h, and both must give the same words.
+// Each word becomes 2 bits for its kind, then: 0 nothing (it is zero), 1 which recent word it equals,
+// 2 which recent word has the same top 22 bits, and the other 10, 3 the whole word.
+
+@overflow(wrap) @inline(always)
+priv fn slot(v: u32) -> u32 { (v >> 10u32) * 2654435761u32 >> 28u32 }
+
+// Adds the lowest c bits, 1 to 32, to the words being made.
+@overflow(wrap) @inline(always)
+priv fn add(mut to: [u32], mut o: u32, mut bits: u32, mut n: u32, v: u32, c: u32) {
+    bits = bits | v << n
+    n = n + c
+    if n >= 32 {
+        if o < 768 { to[o.to_u64()] = bits }
+        o = o + 1
+        n = n - 32
+        bits = if n != 0 { v >> (c - n) } else { 0 }
+    }
+}
+
+// Returns how many words it took, or 0 if the page did not shrink to 765 words.
+@export("blood_pack") @overflow(wrap)
+pub fn blood_pack(w: [u32], mut to: [u32]) -> u32 {
+    if w.len() != 1024 || to.len() != 768 { return 0 }
+    let seen: [u32; 16] = [0u32; 16]
+    let bits: u32 = 0
+    let n: u32 = 0
+    let o: u32 = 0
+    let i: u32 = 0
+    while i < 1024 {
+        let v: u32 = w[i.to_u64()]
+        i = i + 1
+        if v == 0 {
+            add(mut to, mut o, mut bits, mut n, 0, 2)
+        } else {
+            let s: u32 = slot(v) & 15
+            let was: u32 = seen[s.to_u64()]
+            if was == v {
+                add(mut to, mut o, mut bits, mut n, 1 | s << 2, 6)
+            } else {
+                if (was ^ v) >> 10 == 0 {
+                    add(mut to, mut o, mut bits, mut n, 2 | s << 2 | (v & 1023) << 6, 16)
+                } else {
+                    add(mut to, mut o, mut bits, mut n, 3, 2)
+                    add(mut to, mut o, mut bits, mut n, v, 32)
+                }
+                seen[s.to_u64()] = v
+            }
+        }
+        if o >= 765 { return 0 }
+    }
+    if n != 0 {
+        if o < 768 { to[o.to_u64()] = bits }
+        o = o + 1
+    }
+    o
+}
+
+// Takes the next c bits, 1 to 16. Past the end it reads zeros, and blood_unpack notices afterwards.
+@overflow(wrap) @inline(always)
+priv fn take(from: [u32], len: u32, mut at: u32, mut bits: u32, mut n: u32, c: u32) -> u32 {
+    if n >= c {
+        let v: u32 = bits & ((1u32 << c) - 1)
+        bits = bits >> c
+        n = n - c
+        v
+    } else {
+        let next: u32 = if at < len { from[at.to_u64()] } else { 0 }
+        at = at + 1
+        let v: u32 = (bits | next << n) & ((1u32 << c) - 1)
+        bits = next >> (c - n)
+        n = 32 - (c - n)
+        v
+    }
+}
+
+// Fills a page from what blood_pack made. 0 if the words ran out, which means they were damaged.
+@export("blood_unpack") @overflow(wrap)
+pub fn blood_unpack(from: [u32], mut w: [u32]) -> u32 {
+    if w.len() != 1024 || from.len() > 768 { return 0 }
+    let len: u32 = from.len().to_u32()
+    let seen: [u32; 16] = [0u32; 16]
+    let bits: u32 = 0
+    let n: u32 = 0
+    let at: u32 = 0
+    let i: u32 = 0
+    while i < 1024 {
+        let k: u32 = take(from, len, mut at, mut bits, mut n, 2)
+        let v: u32 = 0
+        if k == 1 {
+            let s: u32 = take(from, len, mut at, mut bits, mut n, 4)
+            v = seen[(s & 15).to_u64()]
+        } else if k == 2 {
+            let s: u32 = take(from, len, mut at, mut bits, mut n, 4) & 15
+            v = seen[s.to_u64()] & 0xfffffc00 | take(from, len, mut at, mut bits, mut n, 10)
+            seen[s.to_u64()] = v
+        } else if k == 3 {
+            let word: u32 = if at < len { from[at.to_u64()] } else { 0 }
+            at = at + 1
+            if n == 0 {
+                v = word
+            } else {
+                v = bits | word << n
+                bits = word >> (32 - n)
+            }
+            seen[(slot(v) & 15).to_u64()] = v
+        }
+        w[i.to_u64()] = v
+        i = i + 1
+    }
+    if at <= len { 1 } else { 0 }
+}

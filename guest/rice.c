@@ -123,6 +123,17 @@ static void life(void) {
   end_show();
 }
 
+// The liquid is written in Blood (blood/liquid/liquid.blood), down to the text it sends to the terminal.
+u32 liquid_frame(i32 *s, u32 sn, u8 *was, u32 wn, u8 *to, u32 tn, u32 luck);
+void __blood_trap_bounds_check_id(void) { end_show(); put("blood: out of bounds\n"); flush(); for (;;) sys(EXIT, 1, 0, 0, 0, 0); }
+void __blood_trap_assertion_failed_id(void) { __blood_trap_bounds_check_id(); }
+static void blood(void) {
+  static i32 s[288]; begin_show(); memset(was, 0, sizeof was);
+  for (int y = 0; y < ROWS; ++y) for (int x = 0; x < COLS; ++x) was[y][x][0] = ' ';
+  do { used = liquid_frame(s, 288, was[0][0], sizeof was, (u8 *)out, sizeof out, seed); rush(); } while (!key(40));
+  end_show();
+}
+
 static void clock(void) {
   static const u32 digit[11] = {075557, 026227, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717, 002020}; begin_show();
   do {
@@ -159,7 +170,7 @@ static void fetch(void) {
 }
 
 static void help(void) {
-  static const char *t[] = {"fetch", "about this system", "donut", "a spinning donut", "rain", "digital rain", "life", "Conway's game of life", "clock", "time since boot", "top", "running programs", "ls, ps, cat..", "the usual", "reboot", "start again"};
+  static const char *t[] = {"fetch", "about this system", "donut", "a spinning donut", "blood", "thick red liquid", "rain", "digital rain", "life", "Conway's game of life", "clock", "time since boot", "top", "running programs", "ls, ps, cat..", "the usual", "reboot", "start again"};
   put("\n"); for (unsigned i = 0; i < sizeof t / sizeof *t; i += 2) { put("  "); ink(12); put(t[i]); put("\33[0m\33[18G"); put(t[i + 1]); ch('\n'); }
   put("\n  "); ink(8); put("any key leaves a show\33[0m\n\n"); flush();
 }
@@ -185,7 +196,7 @@ static void init(void) {
 void begin(long *sp) {
   char **argv = (char **)(sp + 1); const char *n = sp[0] > 0 ? argv[0] : ""; for (const char *q = n; *q; ++q) if (*q == '/') n = q + 1;
   if (same(n, "init")) init();
-  else if (same(n, "donut")) donut(); else if (same(n, "rain")) rain(); else if (same(n, "life")) life(); else if (same(n, "clock")) clock();
+  else if (same(n, "donut")) donut(); else if (same(n, "blood")) blood(); else if (same(n, "rain")) rain(); else if (same(n, "life")) life(); else if (same(n, "clock")) clock();
   else if (same(n, "menu")) help();
   else if (same(n, "reboot") || same(n, "poweroff")) sys(REBOOT, 0xfee1dead, 672274793, *n == 'r' ? 0x01234567 : 0x4321fedc, 0, 0);
   else fetch();

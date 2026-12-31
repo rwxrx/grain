@@ -1,0 +1,10 @@
+namespace squeeze
+
+// Only here so that the compiler has somewhere to start. Grain calls the two exports itself.
+pub fn main() -> u8 {
+    let page: [u32; 1024] = [7u32; 1024]
+    let small: [u32; 768] = [0u32; 768]
+    let n: u32 = blood_pack(page, mut small)
+    let ok: u32 = blood_unpack(small, mut page)
+    if n != 0 && ok == 1 { 0 } else { 1 }
+}

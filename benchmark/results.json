@@ -1,0 +1,10 @@
+{"measured":"2026-12-30","board":"Waveshare ESP32-C6-LCD-1.47, 160 MHz",
+"starts":[
+{"id":"v1","name":"Public v1.0.0","s":[29.101,29.428,30.597],"card":[15.017,15.431,16.501],"trips":[3571,3733,3949],"bytes":2315120},
+{"id":"small","name":"New, C++ built small","s":[22.481,22.407,22.823],"card":[6.740,6.743,7.118],"trips":[1570,1567,1661],"bytes":2319408},
+{"id":"blood1","name":"New, Blood first try","s":[22.120,22.297,22.003],"card":[6.697,6.764,6.660],"trips":[1558,1580,1550],"bytes":2319728},
+{"id":"blood","name":"New, Blood","s":[21.626,21.476,21.687],"card":[6.706,6.715,6.751],"trips":[1556,1563,1570],"bytes":2319760},
+{"id":"fast","name":"New, C++ built fast","s":[21.423,21.816,21.334],"card":[6.650,6.780,6.657],"trips":[1548,1578,1551],"bytes":2319872}],
+"cycles":{"note":"average per page, two runs each; Blood first try is from an earlier race of the same kind",
+"small":{"pack":[43463,43503],"unpack":[51338,51233]},"blood1":{"pack":[40231,40236],"unpack":[46916,46904]},
+"blood":{"pack":[23982,23975],"unpack":[26148,26094]},"fast":{"pack":[22534,22537],"unpack":[25127,25083]}}}

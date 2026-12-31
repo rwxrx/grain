@@ -4,3 +4,4 @@
 /Grain/kernel.[ch]
 /*.bin
 __pycache__/
+/blood/out/

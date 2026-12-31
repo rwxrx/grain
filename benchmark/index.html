@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grain speed test</title>
+<meta name="claude:search" content="Benchmark report for Grain, a tiny Linux on an ESP32-C6 board. Compares start-up time and page-squeezing speed for the public version, two C++ builds and a Blood build, with a replayable start-up race, bar charts and a full results table.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f4f4f4);--mute:light-dark(#5c5c5c,#a6a6a6);--line:light-dark(#d9d9d9,#333);--red:#e4002b;--blue:#1f6fd1;--grey:#8a8a8a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+.top{border-top:14px solid var(--ink)}
+h1,h2,.big{font-weight:800;font-stretch:112%;line-height:1.05;letter-spacing:-.015em;margin:0}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:19ch;text-wrap:balance}h2{font-size:clamp(24px,2.8vw,34px);text-wrap:balance}
+p{max-width:66ch;margin:.7em 0}.mute{color:var(--mute)}small{font-size:14px}
+.note{font-size:14px;margin:0 0 18px;font-weight:600}
+.head{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+button{font:600 16px Archivo,Arial,sans-serif;min-height:44px;padding:0 20px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button:hover{background:var(--bg);color:var(--ink)}button:focus-visible,.row:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.rows{margin-top:26px;border-top:2px solid var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) 92px;gap:0 18px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);position:relative}
+.row b{font-weight:600}.val{font-weight:800;font-stretch:112%;font-size:22px;text-align:right;font-variant-numeric:tabular-nums}
+.track{height:30px;position:relative}.bar{display:flex;gap:2px;height:100%;overflow:hidden;border-radius:0 4px 4px 0}
+.bar i{display:block;background:var(--c)}.bar .wait{background:repeating-linear-gradient(135deg,var(--c) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 1px var(--c)}
+.v1,.small,.blood1{--c:var(--grey)}.blood{--c:var(--red)}.fast{--c:var(--blue)}
+.key{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:14px;margin-top:14px}.key span{display:flex;gap:8px;align-items:center}.key i{width:26px;height:14px;--c:var(--mute);background:var(--c)}.key .w{background:repeating-linear-gradient(135deg,var(--c) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 1px var(--c)}
+.tip{display:none;position:absolute;z-index:3;left:min(228px,20%);top:calc(100% - 6px);background:var(--ink);color:var(--bg);padding:8px 12px;font-size:14px;line-height:1.4;max-width:320px}
+.row:hover .tip,.row:focus .tip{display:block}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 56px}.two .row{grid-template-columns:minmax(0,130px) minmax(0,1fr) 74px;gap:0 12px}.two .tip{left:0}
+h3{font-size:18px;margin:22px 0 0}.two .rows{margin-top:10px}
+.red{background:#e4002b;color:#fff}.red .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:24px 56px;align-items:center}.big{font-size:clamp(56px,9vw,116px)}.red p{font-size:18px;margin:.4em 0}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 40px;margin-top:22px}.facts>div{border-top:2px solid var(--ink);padding-top:12px}.facts strong{display:block;font:800 34px/1.1 Archivo,Arial,sans-serif;font-stretch:112%}.facts p{margin:.4em 0}
+.scroll{overflow-x:auto;margin-top:18px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:10px 12px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}thead th{border-bottom:2px solid var(--ink);font-size:14px;vertical-align:bottom}
+ul{padding-left:1.1em;max-width:72ch}li{margin:.45em 0}
+@media(max-width:760px){.two,.red .in,.facts{grid-template-columns:minmax(0,1fr)}.row,.two .row{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.track{grid-column:1/-1;grid-row:2}.tip,.two .tip{left:0}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left}.stack td:first-child{font-weight:700}.stack td:first-child::before{content:none}}
+</style></head><body>
+<header class="band top"><div class="in">
+<p class="note">Private: the Blood version of Grain has not been released</p>
+<div class="head"><h1>Grain now starts 8 seconds sooner, and Blood keeps up with C++</h1><button id="play" type="button">Replay the start, 5× speed</button></div>
+<p>Time from Grain opening to a Linux prompt, on the real board. Each bar is the average of three starts. The striped part is time spent waiting for the SD card.</p>
+<div class="rows" id="starts"></div>
+<div class="key"><span><i></i>Everything else</span><span><i class="w"></i>Waiting for the SD card</span><span class="mute">Point at a row, or tap it, for the three separate times</span></div>
+</div></header>
+<section class="red band"><div class="in"><div class="big">4–6%</div><div><h2>That is how far Blood trails the fast C++ at the squeezing itself</h2><p>Over a whole start the gap was 0.07 seconds. Starts of the same version differ by more than that, so in use it is a tie.</p></div></div></section>
+<section class="band"><div class="in"><h2>The race on the chip</h2>
+<p>Grain squeezes parts of Linux’s memory to keep them off the slow SD card. The versions took turns on the same pages while Linux was really starting. Shorter is better, in millionths of a second per 4 KB page.</p>
+<div class="two"><div><h3>Squeezing a page</h3><div class="rows" id="pack"></div></div><div><h3>Unsqueezing a page</h3><div class="rows" id="unpack"></div></div></div>
+<p class="mute"><small>Blood’s first try was timed in an earlier race of the same kind. Each C++ build’s time changed by less than 0.5% between the two races, so they can be compared.</small></p></div></section>
+<section class="band" style="padding-top:0"><div class="in"><h2>What the experiment was worth</h2><div class="facts">
+<div><strong>1 bug found</strong><p>Blood refused a rare kind of page that the new C++ squeezer mishandled. The C++ is fixed, and the bug was never in the public version.</p></div>
+<div><strong>2× faster C++</strong><p>Racing Blood showed that Grain’s C++ squeezer was being built to be small, not fast. Changing that costs a few hundred bytes.</p></div>
+<div><strong>0 wrong pages</strong><p>Blood and the fixed C++ gave the same result on 64,568 pages on a computer, and on 15,536 squeezes and unsqueezes on the board.</p></div></div></div></section>
+<section class="band" style="padding-top:0"><div class="in"><h2>All the start-up numbers</h2><div class="scroll"><table class="stack"><thead><tr><th>Version</th><th>Average start</th><th>Fastest to slowest</th><th>Waiting for card</th><th>SD card trips</th><th>File size</th></tr></thead><tbody id="all"></tbody></table></div></div></section>
+<section class="band" style="padding-top:0"><div class="in"><h2>How far to trust this</h2><ul>
+<li>One board and one SD card, measured on 30 December 2026. Other cards will give other times.</li>
+<li>Three starts per version is enough to show the 8 second gain, but not to separate Blood from the fast C++.</li>
+<li>Most of the gain comes from using the SD card less, not from the choice of language.</li>
+<li>The fast C++ passed all 13 board checks. Blood passed 12: one status reply was cut short because the USB connection was busy with the donut animation. Both versions share that code, and repeating the step gave 24 full replies out of 24 on each.</li>
+<li>Only the squeezer is written in Blood. The rest of Grain is the same C++ in every new version.</li>
+<li>The new versions are about 4 KB bigger than the public one.</li></ul></div></section>
+<script>
+{
+const starts=[["v1","Public v1.0.0",[29.101,29.428,30.597],[15.017,15.431,16.501],[3571,3733,3949],2315120],["small","New, C++ built small",[22.481,22.407,22.823],[6.740,6.743,7.118],[1570,1567,1661],2319408],["blood1","New, Blood first try",[22.120,22.297,22.003],[6.697,6.764,6.660],[1558,1580,1550],2319728],["blood","New, Blood",[21.626,21.476,21.687],[6.706,6.715,6.751],[1556,1563,1570],2319760],["fast","New, C++ built fast",[21.423,21.816,21.334],[6.650,6.780,6.657],[1548,1578,1551],2319872]];
+const cycles={pack:[["small","C++ built small",43463,43503],["blood1","Blood first try",40231,40236],["blood","Blood",23982,23975],["fast","C++ built fast",22534,22537]],unpack:[["small","C++ built small",51338,51233],["blood1","Blood first try",46916,46904],["blood","Blood",26148,26094],["fast","C++ built fast",25127,25083]]};
+const $=i=>document.getElementById(i),avg=a=>a.reduce((x,y)=>x+y)/a.length,MAX=31;
+$('starts').innerHTML=starts.map(([c,n,s,k])=>{const a=avg(s),w=avg(k);return `<div class="row ${c}" tabindex="0"><b>${n}</b><div class="track"><div class="bar" data-s="${a}" style="width:${a/MAX*100}%"><i style="flex:${a-w}"></i><i class="wait" style="flex:${w}"></i></div></div><span class="val" data-v="${a}">${a.toFixed(1)} s</span><div class="tip">Starts: ${s.map(x=>x.toFixed(2)).join(', ')} s<br>Waiting for the card: ${w.toFixed(1)} s</div></div>`}).join('');
+for(const id in cycles)$(id).innerHTML=cycles[id].map(([c,n,...v])=>{const u=avg(v)/160;return `<div class="row ${c}" tabindex="0"><b>${n}</b><div class="track"><div class="bar" style="width:${u/330*100}%"><i style="flex:1"></i></div></div><span class="val">${u.toFixed(0)}</span><div class="tip">${Math.round(avg(v)).toLocaleString('en')} chip cycles per page</div></div>`}).join('');
+const heads=["Version","Average start","Fastest to slowest","Waiting for card","SD card trips","File size"];
+$('all').innerHTML=starts.map(([,n,s,k,t,b])=>'<tr>'+[n,avg(s).toFixed(2)+' s',Math.min(...s).toFixed(2)+'–'+Math.max(...s).toFixed(2)+' s',avg(k).toFixed(1)+' s',Math.round(avg(t)).toLocaleString('en'),b.toLocaleString('en')+' bytes'].map((x,i)=>`<td data-l="${heads[i]}">${x}</td>`).join('')+'</tr>').join('');
+let run=0;
+$('play').onclick=()=>{const me=++run,bars=[...document.querySelectorAll('#starts .bar')],vals=[...document.querySelectorAll('#starts .val')],t0=performance.now();
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const step=now=>{if(me!==run)return;const t=still?99:Math.max(0,now-t0)/1000*5;let going=false;bars.forEach((b,i)=>{const s=+b.dataset.s,x=Math.min(t,s);if(x<s)going=true;b.style.width=x/MAX*100+'%';vals[i].textContent=x.toFixed(1)+' s'});if(going)requestAnimationFrame(step)};requestAnimationFrame(step)};
+}
+</script></body></html>

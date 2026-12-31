@@ -19,6 +19,7 @@ constexpr uint32_t BASE = 0x80000000u, RAM = 12u << 20, PAGE = 4096, PAGES = RAM
 // Supplied by whoever uses this:
 void store(int page, const uint8_t *from); // put a page away
 void fetch(int page, uint8_t *to);         // bring it back
+void leave(int page, const uint8_t *from); // a page that was put away before leaves RAM unchanged
 bool original(int page, uint8_t *to);      // fill in a page as it is at power-on; false if it is empty
 const uint8_t *direct(int page);           // where a page can be read without copying, or null
 void output(char c);                       // Linux printed this
@@ -97,6 +98,7 @@ private:
       if (s & REFERENCED) { s &= ~REFERENCED; rd[p] = nullptr; wr[p] = nullptr; code = nullptr; continue; }
       rd[p] = nullptr; wr[p] = nullptr; code = nullptr;
       if (s & DIRTY) { store(p, frames + i * PAGE); ++stores; s |= STORED; }
+      else if (s & STORED) leave(p, frames + i * PAGE);
       s &= ~(DIRTY | PRESENT); owner[i] = page;
       return i;
     }

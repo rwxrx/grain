@@ -1,0 +1,6 @@
+Package {
+    name: "squeeze"
+    version: "0.1.0"
+    caps: []
+    ffi: Ffi { symbols: ["blood_pack", "blood_unpack"] }
+}

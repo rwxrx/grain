@@ -42,6 +42,7 @@ public:
     }
     for (int i = 0; i < 16; ++i) color[i] = t->ansi[i], color[16 + i] = mix(mix(t->bg, t->to, 110), i < 8 ? t->to : t->from, 0), color[16 + i] = i < 8 ? mix(mix(t->bg, t->to, 90), t->to, i * 32) : mix(t->to, t->from, (i - 7) * 32);
     color[32] = t->fg; color[33] = t->bg;
+    static const uint32_t BLOOD[5] = {0x4a0410, 0x7c0818, 0xa80c20, 0xd81430, 0xff3048}; for (int i = 0; i < 5; ++i) color[34 + i] = BLOOD[i];
   }
   const Theme &now() const { return *t; }
 
@@ -54,14 +55,15 @@ public:
     const int w = (to - from) * 6;
     for (int c = from; c < to; ++c) {
       const Term::Cell &e = term.cell[row][c]; const bool here = term.cursor && blink && row == term.y && c == term.x;
-      const uint8_t *g = FONT[(e.ch < 32 || e.ch > 126 ? 32 : e.ch) - 32]; uint32_t f = color[e.fg < 34 ? e.fg : 32]; if (here) f = t->bg;
+      static const uint8_t DROP[2][5] = {{0, 0x18, 0x3C, 0x18, 0}, {0x30, 0x7C, 0x7F, 0x7C, 0x30}}; const bool block = e.ch > 128 && e.ch < 144;
+      const uint8_t *g = e.ch == 144 || e.ch == 145 ? DROP[e.ch - 144] : FONT[(e.ch < 32 || e.ch > 126 ? 32 : e.ch) - 32], full = e.ch < 136 ? 0xFF00 >> (e.ch & 7) : (1 << (e.ch & 7)) - 1; uint32_t f = color[e.fg < 39 ? e.fg : 32]; if (here) f = t->bg;
       for (int j = 0; j < 8; ++j) { const int y = TY + row * 8 + j; uint16_t *o = out + j * w + (c - from) * 6; const uint8_t *wp = WALLPAPER + y * W + TX + c * 6;
-        for (int i = 0; i < 6; ++i) { const uint32_t p = i < 5 && g[i] >> j & 1 ? f : here ? t->from : e.bg == 33 ? glass[wp[i]] : color[e.bg]; o[i] = pack(p, TX + c * 6 + i, y); } }
+        for (int i = 0; i < 6; ++i) { const uint32_t p = (block ? e.ch > 136 && (i == 0 || i == 5) ? full >> 1 : full : i < 5 ? g[i] : 0) >> j & 1 ? f : here ? t->from : e.bg == 33 ? glass[wp[i]] : color[e.bg]; o[i] = pack(p, TX + c * 6 + i, y); } }
     }
   }
 
 private:
-  const Theme *t = THEMES; uint32_t wall[256], glass[256], color[34];
+  const Theme *t = THEMES; uint32_t wall[256], glass[256], color[39];
   static uint32_t mix(uint32_t a, uint32_t b, int f) { // f from 0 to 256
     if (f < 0) f = 0; if (f > 256) f = 256;
     const uint32_t rb = ((a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f) >> 8 & 0xff00ff, g = ((a & 0xff00) * (256 - f) + (b & 0xff00) * f) >> 8 & 0xff00; return rb | g;

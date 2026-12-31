@@ -1,0 +1,15 @@
+namespace liquid
+
+// Only here so that the compiler has somewhere to start, and as a quick check: a long run must stay in bounds.
+pub fn main() -> u8 {
+    let s: [i32; 288] = [0i32; 288]
+    let was: [u8; 1548] = [0u8; 1548]
+    let to: [u8; 4096] = [0u8; 4096]
+    let i: u32 = 0
+    while i < 100000 {
+        let n: u32 = liquid_frame(mut s, mut was, mut to, i & 1023)
+        if n > 4096 { return 1 }
+        i = i + 1
+    }
+    0
+}
